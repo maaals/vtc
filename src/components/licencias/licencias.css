@@ -1,0 +1,384 @@
+/* Licencias: lista, tarjetas, selector de coche y ficha */
+
+/* ---- Filtros ---- */
+.lic-selects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--esp-2);
+}
+
+.lic-selects select.campo-control {
+  min-height: var(--toque);
+  height: var(--toque);
+  border-radius: var(--radio-pill);
+  padding-left: 14px;
+  font-weight: 600;
+  color: var(--color-texto-2);
+}
+
+.lic-selects select.campo-control.activo {
+  border-color: var(--color-primario);
+  color: var(--color-primario);
+  background-color: var(--color-acento-suave);
+}
+
+/* ---- Resumen ---- */
+.lic-resumen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-1);
+}
+
+.lic-barra {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--color-superficie-2);
+}
+
+.lic-barra > span {
+  min-width: 0;
+}
+
+.lic-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--esp-3);
+  font-size: 0.75rem;
+  color: var(--color-texto-2);
+}
+
+.lic-leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.lic-leyenda i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* ---- Grupos por ciudad ---- */
+.lic-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.lic-grupo-cabecera {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--esp-2) var(--esp-3) var(--esp-2) var(--esp-4);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-1);
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+}
+
+.lic-grupo-cabecera:active {
+  background: var(--color-superficie-2);
+}
+
+.lic-grupo-cuenta {
+  flex: none;
+  min-width: 30px;
+  padding: 2px 8px;
+  border-radius: var(--radio-pill);
+  background: var(--color-acento-suave);
+  color: var(--color-primario);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.lic-grupo-flecha {
+  flex: none;
+  color: var(--color-texto-3);
+  transition: transform 0.15s;
+}
+
+.lic-grupo-cabecera[aria-expanded='false'] .lic-grupo-flecha {
+  transform: rotate(-90deg);
+}
+
+.lic-grupo-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---- Tarjeta de licencia ---- */
+.lic-tarjeta {
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-left: 4px solid var(--lic-tono, var(--color-gris));
+  border-radius: var(--radio);
+  box-shadow: var(--sombra-1);
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+
+.lic-tarjeta-enlace {
+  display: block;
+  padding: var(--esp-3) var(--esp-3) var(--esp-2) var(--esp-3);
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radio) var(--radio) 0 0;
+  min-width: 0;
+}
+
+.lic-tarjeta-enlace:active {
+  background: var(--color-superficie-2);
+}
+
+.lic-ref {
+  font-family: var(--fuente-mono);
+  font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: 0.02em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lic-estados {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.lic-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--esp-3);
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  color: var(--color-texto-2);
+}
+
+.lic-meta > span {
+  white-space: nowrap;
+}
+
+.lic-meta .matricula {
+  color: var(--color-texto);
+}
+
+.lic-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+  padding: 0 var(--esp-2) var(--esp-2) var(--esp-2);
+}
+
+.lic-acciones .btn {
+  min-height: var(--toque);
+  font-size: 0.875rem;
+  padding: 0 var(--esp-3);
+}
+
+.lic-acciones .interruptor {
+  margin-left: auto;
+  padding: 0 var(--esp-1);
+  flex-direction: row-reverse;
+}
+
+.lic-acciones .interruptor-texto {
+  font-size: 0.875rem;
+  color: var(--color-texto-2);
+}
+
+/* ---- Selector de coche ---- */
+.lic-selector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  min-height: 46vh;
+}
+
+.lic-selector .lista {
+  box-shadow: none;
+}
+
+/* ---- Avisos en línea ---- */
+.lic-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  padding: var(--esp-3);
+  border-radius: var(--radio-s);
+  background: var(--color-ambar-suave);
+  color: var(--color-ambar);
+  font-size: 0.875rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.lic-nota--info {
+  background: var(--color-acento-suave);
+  color: var(--color-primario-2);
+}
+
+.lic-nota svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* ---- Progreso (pasos) ---- */
+.lic-pasos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lic-paso {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-texto-3);
+}
+
+/* línea que une con el paso anterior */
+.lic-paso::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  right: 50%;
+  width: 100%;
+  height: 3px;
+  background: var(--color-borde);
+}
+
+.lic-paso:first-child::before {
+  display: none;
+}
+
+.lic-paso-punto {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-superficie);
+  border: 2px solid var(--color-borde-fuerte);
+  color: var(--color-texto-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.lic-paso--hecho,
+.lic-paso--actual {
+  color: var(--color-texto);
+}
+
+.lic-paso--hecho::before,
+.lic-paso--actual::before {
+  background: var(--color-primario);
+}
+
+.lic-paso--hecho .lic-paso-punto {
+  background: var(--color-primario);
+  border-color: var(--color-primario);
+  color: #fff;
+}
+
+.lic-paso--actual .lic-paso-punto {
+  background: var(--lic-tono, var(--color-primario));
+  border-color: var(--lic-tono, var(--color-primario));
+  color: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--lic-tono, var(--color-primario)) 20%, transparent);
+}
+
+.lic-paso-texto {
+  max-width: 100%;
+  padding: 0 2px;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+/* ---- Ficha ---- */
+.lic-ficha-ref {
+  font-family: var(--fuente-mono);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.lic-coche {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  min-height: 56px;
+  padding: var(--esp-2) var(--esp-3);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-s);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.lic-coche:active {
+  background: var(--color-superficie-2);
+}
+
+.lic-ficha-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+.lic-ficha-botones > .btn {
+  flex: 1 1 140px;
+}
+
+.lic-historial {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+.lic-historial li {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.lic-notas {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

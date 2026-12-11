@@ -1,0 +1,249 @@
+/* Alta rápida (hoja "Añadir") y pantalla de Empresas. */
+
+.alta-opciones {
+  display: grid;
+  gap: var(--esp-3);
+}
+
+.alta-opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  width: 100%;
+  min-height: 72px;
+  padding: var(--esp-3) var(--esp-4);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.alta-opcion:active {
+  background: var(--color-superficie-2);
+}
+
+.alta-opcion-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radio-s);
+  background: var(--color-acento-suave);
+  color: var(--color-primario);
+}
+
+.alta-opcion-texto {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.alta-opcion-titulo {
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+
+.alta-opcion-fin {
+  flex: none;
+  color: var(--color-texto-3);
+  display: grid;
+}
+
+.alta-form {
+  display: grid;
+  gap: var(--esp-4);
+  min-width: 0;
+}
+
+.alta-form > * {
+  min-width: 0;
+}
+
+.alta-volver {
+  justify-self: start;
+  margin: calc(-1 * var(--esp-1)) 0 calc(-1 * var(--esp-2)) calc(-1 * var(--esp-2));
+}
+
+.alta-matricula input {
+  font-family: var(--fuente-mono);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.alta-matricula input::placeholder {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.alta-referencia input {
+  font-family: var(--fuente-mono);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* Sección plegable ("Más datos", "Asignar licencia") */
+.alta-seccion {
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background: var(--color-superficie);
+  min-width: 0;
+}
+
+.alta-seccion-cabecera {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  width: 100%;
+  min-height: var(--toque);
+  padding: var(--esp-2) var(--esp-3);
+  border: 0;
+  background: none;
+  color: var(--color-texto);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radio);
+}
+
+.alta-seccion-titulo {
+  flex: 1;
+  min-width: 0;
+}
+
+.alta-seccion-resumen {
+  flex: none;
+  max-width: 55%;
+  font-weight: 400;
+  font-size: 0.875rem;
+  color: var(--color-texto-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alta-seccion-flecha {
+  flex: none;
+  display: grid;
+  color: var(--color-texto-3);
+  transition: transform 0.15s ease;
+}
+
+.alta-seccion.abierta .alta-seccion-flecha {
+  transform: rotate(180deg);
+}
+
+.alta-seccion-cuerpo {
+  display: grid;
+  gap: var(--esp-3);
+  padding: var(--esp-1) var(--esp-3) var(--esp-3);
+  min-width: 0;
+}
+
+.alta-seccion-cuerpo > * {
+  min-width: 0;
+}
+
+.alta-nota {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-texto-2);
+}
+
+/* Botón de guardar siempre a la vista dentro de la hoja */
+.alta-pie {
+  position: sticky;
+  bottom: calc(-1 * (var(--esp-4) + var(--seguro-abajo)));
+  margin: 0 calc(-1 * var(--esp-4)) calc(-1 * (var(--esp-4) + var(--seguro-abajo)));
+  padding: var(--esp-3) var(--esp-4) calc(var(--esp-4) + var(--seguro-abajo));
+  background: var(--color-superficie);
+  border-top: 1px solid var(--color-borde);
+  z-index: 1;
+}
+
+/* Pantalla final */
+.alta-hecho {
+  display: grid;
+  gap: var(--esp-3);
+  justify-items: center;
+  text-align: center;
+  padding: var(--esp-3) 0 var(--esp-1);
+}
+
+.alta-hecho-icono {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-verde-suave);
+  color: var(--color-verde);
+}
+
+.alta-hecho-titulo {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.alta-hecho-detalle {
+  margin: 0;
+  color: var(--color-texto-2);
+  overflow-wrap: anywhere;
+}
+
+.alta-hecho-aviso {
+  display: flex;
+  gap: var(--esp-2);
+  align-items: flex-start;
+  text-align: left;
+  padding: var(--esp-3);
+  border-radius: var(--radio-s);
+  background: var(--color-ambar-suave);
+  color: var(--color-texto);
+  font-size: 0.9375rem;
+}
+
+.alta-hecho-aviso svg {
+  flex: none;
+  color: var(--color-ambar);
+  margin-top: 1px;
+}
+
+.alta-hecho-acciones {
+  display: grid;
+  gap: var(--esp-2);
+  width: 100%;
+  margin-top: var(--esp-2);
+}
+
+/* ---- Empresas ---- */
+.empresas-fila {
+  cursor: default;
+}
+
+.empresas-acciones {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-right: calc(-1 * var(--esp-2));
+}
+
+.empresas-form {
+  display: grid;
+  gap: var(--esp-4);
+}
+
+/* dos clases: tiene que ganar a .fila-titulo (global.css), que se carga después */
+.empresas-fila .empresas-nombre {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}

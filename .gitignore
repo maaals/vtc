@@ -1,0 +1,22 @@
+node_modules
+dist
+dev-dist
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+*.local
+.DS_Store
+Thumbs.db
+
+# Imagenes sueltas en la raiz del repo (datos privados). Los iconos viven en public/.
+/*.jpeg
+/*.jpg
+/*.png
+/*.JPEG
+/*.JPG
+/*.PNG
+
+# Datos reales del negocio: nunca al repositorio publico.
+/privado/
+src/lib/semilla.privada.ts

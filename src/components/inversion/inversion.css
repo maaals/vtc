@@ -1,0 +1,253 @@
+/* ---- Inversión ---- */
+.inv-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-5) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+  box-shadow: var(--sombra-1);
+}
+
+.inv-total-etiqueta {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.inv-total-cifra {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.inv-total-partes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--esp-3);
+  margin-top: var(--esp-3);
+  padding-top: var(--esp-3);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.inv-total-partes div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inv-total-partes span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  opacity: 0.85;
+}
+
+.inv-total-partes strong {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.inv-total-nota {
+  margin: var(--esp-2) 0 0;
+  font-size: 0.8125rem;
+  opacity: 0.8;
+}
+
+.inv-punto {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.inv-punto--licencias {
+  background: #6fb1ff;
+}
+
+.inv-punto--coches {
+  background: #f2b84b;
+}
+
+.inv-aviso {
+  display: flex;
+  gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  border: 1px solid #efd19a;
+  background: var(--color-ambar-suave);
+  color: var(--color-texto);
+  font-size: 0.875rem;
+}
+
+.inv-aviso svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-ambar);
+}
+
+.inv-aviso ul {
+  margin: var(--esp-1) 0 0;
+  padding-left: 1.1em;
+  color: var(--color-texto-2);
+}
+
+.inv-aviso a {
+  color: var(--color-acento);
+  font-weight: 600;
+}
+
+.inv-lineas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.inv-linea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  border: 1px solid var(--color-borde);
+  background: var(--color-superficie);
+}
+
+.inv-linea-cabecera {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+
+.inv-linea-nombre {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.inv-linea-total {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-barra {
+  display: flex;
+  height: 8px;
+  border-radius: var(--radio-pill);
+  background: var(--color-superficie-2);
+  overflow: hidden;
+}
+
+.inv-barra-licencias {
+  background: #2f7fe0;
+}
+
+.inv-barra-coches {
+  background: #e0a030;
+}
+
+.inv-linea-detalle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--esp-3);
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-texto-2);
+}
+
+.inv-linea-detalle div {
+  min-width: 0;
+}
+
+.inv-linea-detalle dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inv-linea-detalle dd {
+  margin: 0;
+  color: var(--color-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-linea-detalle .inv-punto--licencias {
+  background: #2f7fe0;
+}
+
+.inv-linea-detalle .inv-punto--coches {
+  background: #e0a030;
+}
+
+.inv-pie {
+  color: var(--color-texto-3);
+}
+
+/* ---- Historial ---- */
+.hist-dia {
+  margin: var(--esp-3) 0 var(--esp-1);
+  color: var(--color-texto-2);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.hist-fila {
+  display: flex;
+  gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  border-bottom: 1px solid var(--color-borde);
+  color: inherit;
+  text-decoration: none;
+}
+
+.lista > li:last-child > .hist-fila {
+  border-bottom: 0;
+}
+
+.hist-inicial {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-acento-suave);
+  color: var(--color-acento);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.hist-texto {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hist-hora {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-texto-3);
+  font-size: 0.75rem;
+}
+
+.novedades-intro {
+  margin: 0;
+  color: var(--color-texto-2);
+  font-size: 0.875rem;
+}

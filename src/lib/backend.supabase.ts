@@ -1,0 +1,388 @@
+// Backend real: Supabase (Postgres + Auth). Único archivo que importa supabase-js.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { ErrorApp, type Backend, type FiltroHistorial } from './api';
+import { normalizarMatricula } from './formato';
+import type {
+  Coche,
+  CocheCambios,
+  CocheInput,
+  Conductor,
+  ConductorCambios,
+  ConductorInput,
+  Datos,
+  Empresa,
+  EmpresaCambios,
+  EmpresaInput,
+  HistorialEntrada,
+  Licencia,
+  LicenciaCambios,
+  LicenciaInput,
+  Perfil,
+  Sesion,
+} from './types';
+
+interface ErrorSupabase {
+  message?: string;
+  code?: string;
+  details?: string | null;
+  status?: number;
+}
+
+const DUPLICADOS: Record<string, string> = {
+  coches_matricula_key: 'Ya existe un coche con esa matrícula.',
+  coches_licencia_id_key: 'Esa licencia ya está asignada a otro coche.',
+  coches_conductor_id_key: 'Ese conductor ya está en otro coche.',
+  licencias_referencia_key: 'Ya existe una licencia con esa referencia.',
+  empresas_nombre_key: 'Ya existe una empresa con ese nombre.',
+};
+
+/** Traduce los errores de Supabase/Postgres a un mensaje en español. */
+function traducir(e: ErrorSupabase | null | undefined): ErrorApp {
+  const msg = e?.message ?? '';
+  const code = e?.code ?? '';
+  if (code === '23505') {
+    for (const [restriccion, texto] of Object.entries(DUPLICADOS)) {
+      if (msg.includes(restriccion) || (e?.details ?? '').includes(restriccion)) return new ErrorApp(texto);
+    }
+    return new ErrorApp('Ya existe un registro con esos datos.');
+  }
+  if (code === '23514') return new ErrorApp('Hay un valor que no está permitido.');
+  if (code === '23503') return new ErrorApp('El registro relacionado ya no existe. Actualiza e inténtalo de nuevo.');
+  if (code === '42501' || /row-level security|permission denied/i.test(msg)) {
+    return new ErrorApp('No tienes permiso para hacer eso. Vuelve a iniciar sesión.');
+  }
+  if (code === 'PGRST116') return new ErrorApp('El registro ya no existe (puede que otro socio lo haya borrado).');
+  if (code === 'PGRST301' || /jwt expired/i.test(msg)) return new ErrorApp('La sesión ha caducado. Vuelve a entrar.');
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(msg)) {
+    return new ErrorApp('No hay conexión. Comprueba internet e inténtalo de nuevo.');
+  }
+  // P0001 = raise exception de nuestros triggers: ya vienen en español
+  if (code === 'P0001' && msg) return new ErrorApp(msg);
+  return new ErrorApp(msg || 'Ha ocurrido un error inesperado.');
+}
+
+function traducirAuth(e: ErrorSupabase): ErrorApp {
+  const msg = e.message ?? '';
+  if (/invalid login credentials/i.test(msg)) return new ErrorApp('Correo o contraseña incorrectos.');
+  if (/email not confirmed/i.test(msg)) return new ErrorApp('Ese correo todavía no está confirmado.');
+  if (/rate limit|too many/i.test(msg) || e.status === 429) {
+    return new ErrorApp('Demasiados intentos. Espera un momento y vuelve a probar.');
+  }
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) {
+    return new ErrorApp('No hay conexión. Comprueba internet e inténtalo de nuevo.');
+  }
+  return new ErrorApp(msg || 'No se ha podido iniciar sesión.');
+}
+
+function txt(v: string | null | undefined): string | null {
+  const t = (v ?? '').trim();
+  return t === '' ? null : t;
+}
+
+/** Quita las claves undefined y normaliza textos vacíos a null. */
+function limpiarCoche(c: CocheCambios): Record<string, unknown> {
+  const r: Record<string, unknown> = {};
+  if (c.matricula !== undefined) r.matricula = normalizarMatricula(c.matricula);
+  if (c.marca_modelo !== undefined) r.marca_modelo = txt(c.marca_modelo);
+  if (c.empresa_id !== undefined) r.empresa_id = c.empresa_id || null;
+  if (c.propietario !== undefined) r.propietario = txt(c.propietario);
+  if (c.tipo_coste !== undefined) r.tipo_coste = c.tipo_coste || null;
+  if (c.coste !== undefined) r.coste = c.coste ?? null;
+  if (c.fecha_inicio !== undefined) r.fecha_inicio = c.fecha_inicio || null;
+  if (c.vencimiento_itv !== undefined) r.vencimiento_itv = c.vencimiento_itv || null;
+  if (c.vencimiento_seguro !== undefined) r.vencimiento_seguro = c.vencimiento_seguro || null;
+  if (c.licencia_id !== undefined) r.licencia_id = c.licencia_id || null;
+  if (c.conductor_id !== undefined) r.conductor_id = c.conductor_id || null;
+  if (c.trabajando !== undefined) r.trabajando = !!c.trabajando;
+  if (c.notas !== undefined) r.notas = txt(c.notas);
+  return r;
+}
+
+function limpiarLicencia(c: LicenciaCambios): Record<string, unknown> {
+  const r: Record<string, unknown> = {};
+  if (c.referencia !== undefined) r.referencia = c.referencia.trim().toUpperCase();
+  if (c.ciudad !== undefined) r.ciudad = c.ciudad.trim();
+  if (c.empresa_id !== undefined) r.empresa_id = c.empresa_id || null;
+  if (c.estado !== undefined) r.estado = c.estado;
+  if (c.coste !== undefined) r.coste = c.coste ?? null;
+  if (c.fecha_solicitud !== undefined) r.fecha_solicitud = c.fecha_solicitud || null;
+  if (c.fecha_concesion !== undefined) r.fecha_concesion = c.fecha_concesion || null;
+  if (c.vencimiento_visado !== undefined) r.vencimiento_visado = c.vencimiento_visado || null;
+  if (c.notas !== undefined) r.notas = txt(c.notas);
+  return r;
+}
+
+/** Postgres devuelve numeric como texto o número según el caso: siempre número. */
+function aNumero(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function aCoche(f: Record<string, unknown>): Coche {
+  return { ...(f as unknown as Coche), coste: aNumero(f.coste), trabajando: !!f.trabajando };
+}
+
+function aLicencia(f: Record<string, unknown>): Licencia {
+  return { ...(f as unknown as Licencia), coste: aNumero(f.coste) };
+}
+
+type Fila = Record<string, unknown>;
+
+const SIN_AUTORIZAR =
+  'Tu usuario todavía no está autorizado para usar la aplicación. Pide a quien la administra que te dé acceso.';
+
+export function crearBackendSupabase(url: string, anonKey: string): Backend {
+  const sb: SupabaseClient = createClient(url, anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'vtc-sesion' },
+  });
+
+  /**
+   * Sesión a partir del usuario de Supabase. Devuelve 'sin-autorizar' si su perfil
+   * existe pero no está autorizado (la base de datos no le dejaría ver nada).
+   * Si el perfil no se puede leer (sin conexión) se sigue adelante con el correo:
+   * quien protege los datos es la base de datos, no esta comprobación.
+   */
+  async function aSesion(
+    user: { id: string; email?: string | null } | null | undefined,
+  ): Promise<Sesion | null | 'sin-autorizar'> {
+    if (!user) return null;
+    const email = user.email ?? null;
+    let nombre = '';
+    try {
+      const { data } = await sb.from('perfiles').select('nombre, autorizado').eq('id', user.id).maybeSingle();
+      const perfil = data as { nombre?: string; autorizado?: boolean } | null;
+      if (perfil && perfil.autorizado === false) return 'sin-autorizar';
+      nombre = perfil?.nombre ?? '';
+    } catch {
+      /* se usa el correo */
+    }
+    return { usuarioId: user.id, email, nombre: nombre || (email ?? '').split('@')[0] || 'Usuario' };
+  }
+
+  /** Cierra la sesión local de un usuario que no está autorizado. */
+  async function expulsar(): Promise<void> {
+    try {
+      await sb.auth.signOut({ scope: 'local' });
+    } catch {
+      /* da igual: sin autorizar no puede leer nada */
+    }
+  }
+
+  async function filas(tabla: string, orden: string): Promise<Fila[]> {
+    const { data, error } = await sb.from(tabla).select('*').order(orden, { ascending: true });
+    if (error) throw traducir(error);
+    return (data ?? []) as Fila[];
+  }
+
+  async function insertar(tabla: string, valores: Fila | Fila[]): Promise<Fila[]> {
+    const { data, error } = await sb.from(tabla).insert(valores).select('*');
+    if (error) throw traducir(error);
+    return (data ?? []) as Fila[];
+  }
+
+  async function actualizar(tabla: string, id: string, cambios: Fila): Promise<Fila> {
+    if (Object.keys(cambios).length === 0) {
+      const { data, error } = await sb.from(tabla).select('*').eq('id', id).single();
+      if (error) throw traducir(error);
+      return data as Fila;
+    }
+    const { data, error } = await sb.from(tabla).update(cambios).eq('id', id).select('*').single();
+    if (error) throw traducir(error);
+    return data as Fila;
+  }
+
+  async function borrar(tabla: string, id: string): Promise<void> {
+    const { error } = await sb.from(tabla).delete().eq('id', id);
+    if (error) throw traducir(error);
+  }
+
+  async function usuarioActual(): Promise<string> {
+    const { data } = await sb.auth.getSession();
+    const id = data.session?.user.id;
+    if (!id) throw new ErrorApp('La sesión ha caducado. Vuelve a entrar.');
+    return id;
+  }
+
+  return {
+    modo: 'supabase',
+
+    async signIn(email: string, password: string): Promise<Sesion> {
+      const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw traducirAuth(error);
+      const sesion = await aSesion(data.user);
+      if (sesion === 'sin-autorizar') {
+        await expulsar();
+        throw new ErrorApp(SIN_AUTORIZAR);
+      }
+      if (!sesion) throw new ErrorApp('No se ha podido iniciar sesión.');
+      return sesion;
+    },
+
+    async signOut(): Promise<void> {
+      const { error } = await sb.auth.signOut({ scope: 'local' });
+      if (error) throw traducirAuth(error);
+    },
+
+    async getSession(): Promise<Sesion | null> {
+      const { data, error } = await sb.auth.getSession();
+      if (error) return null;
+      const sesion = await aSesion(data.session?.user);
+      if (sesion === 'sin-autorizar') {
+        await expulsar();
+        return null;
+      }
+      return sesion;
+    },
+
+    onAuthChange(cb) {
+      const { data } = sb.auth.onAuthStateChange((evento, session) => {
+        // No se puede llamar a supabase dentro de este callback: se pospone.
+        if (evento === 'SIGNED_OUT') {
+          setTimeout(() => cb(null), 0);
+        } else if (evento === 'SIGNED_IN' || evento === 'USER_UPDATED') {
+          setTimeout(() => {
+            // un usuario sin autorizar no llega a entrar: signIn / getSession lo expulsan
+            void aSesion(session?.user).then((s) => {
+              if (s !== 'sin-autorizar') cb(s);
+            });
+          }, 0);
+        }
+      });
+      return () => data.subscription.unsubscribe();
+    },
+
+    usuariosDemo(): Perfil[] {
+      return [];
+    },
+
+    async loadAll(): Promise<Datos> {
+      const [empresas, conductores, licencias, coches, perfiles, historial] = await Promise.all([
+        filas('empresas', 'nombre'),
+        filas('conductores', 'nombre'),
+        filas('licencias', 'referencia'),
+        filas('coches', 'matricula'),
+        filas('perfiles', 'nombre'),
+        this.listarHistorial({ limite: 300 }),
+      ]);
+      return {
+        empresas: empresas as unknown as Empresa[],
+        conductores: conductores as unknown as Conductor[],
+        licencias: licencias.map(aLicencia),
+        coches: coches.map(aCoche),
+        perfiles: perfiles as unknown as Perfil[],
+        historial,
+      };
+    },
+
+    async listarHistorial(filtro: FiltroHistorial = {}): Promise<HistorialEntrada[]> {
+      let q = sb.from('historial').select('*');
+      if (filtro.tabla) q = q.eq('tabla', filtro.tabla);
+      if (filtro.registroId) q = q.eq('registro_id', filtro.registroId);
+      const { data, error } = await q.order('id', { ascending: false }).limit(filtro.limite ?? 300);
+      if (error) throw traducir(error);
+      return (data ?? []) as unknown as HistorialEntrada[];
+    },
+
+    async getPerfil(): Promise<Perfil | null> {
+      const { data: s } = await sb.auth.getSession();
+      const id = s.session?.user.id;
+      if (!id) return null;
+      const { data, error } = await sb.from('perfiles').select('*').eq('id', id).maybeSingle();
+      if (error) throw traducir(error);
+      return (data as Perfil | null) ?? null;
+    },
+
+    async actualizarPerfil(cambios): Promise<Perfil> {
+      const id = await usuarioActual();
+      const nombre = (cambios.nombre ?? '').trim();
+      if (!nombre) throw new ErrorApp('El nombre no puede estar vacío.');
+      return (await actualizar('perfiles', id, { nombre })) as unknown as Perfil;
+    },
+
+    async marcarVisto(): Promise<void> {
+      try {
+        const id = await usuarioActual();
+        await sb.from('perfiles').update({ ultimo_visto: new Date().toISOString() }).eq('id', id);
+      } catch {
+        /* no es importante */
+      }
+    },
+
+    // ---- empresas
+    async crearEmpresa(input: EmpresaInput): Promise<Empresa> {
+      const nombre = (input.nombre ?? '').trim();
+      if (!nombre) throw new ErrorApp('Escribe el nombre de la empresa.');
+      return (await insertar('empresas', { nombre }))[0] as unknown as Empresa;
+    },
+    async actualizarEmpresa(id: string, cambios: EmpresaCambios): Promise<Empresa> {
+      const c: Fila = {};
+      if (cambios.nombre !== undefined) {
+        c.nombre = cambios.nombre.trim();
+        if (!c.nombre) throw new ErrorApp('Escribe el nombre de la empresa.');
+      }
+      return (await actualizar('empresas', id, c)) as unknown as Empresa;
+    },
+    borrarEmpresa: (id: string) => borrar('empresas', id),
+
+    // ---- conductores
+    async crearConductor(input: ConductorInput): Promise<Conductor> {
+      const nombre = (input.nombre ?? '').trim();
+      if (!nombre) throw new ErrorApp('Escribe el nombre del conductor.');
+      return (await insertar('conductores', { nombre, telefono: txt(input.telefono) }))[0] as unknown as Conductor;
+    },
+    async actualizarConductor(id: string, cambios: ConductorCambios): Promise<Conductor> {
+      const c: Fila = {};
+      if (cambios.nombre !== undefined) {
+        c.nombre = cambios.nombre.trim();
+        if (!c.nombre) throw new ErrorApp('Escribe el nombre del conductor.');
+      }
+      if (cambios.telefono !== undefined) c.telefono = txt(cambios.telefono);
+      return (await actualizar('conductores', id, c)) as unknown as Conductor;
+    },
+    borrarConductor: (id: string) => borrar('conductores', id),
+
+    // ---- licencias
+    async crearLicencia(input: LicenciaInput): Promise<Licencia> {
+      return aLicencia((await insertar('licencias', limpiarLicencia(input)))[0]);
+    },
+    async crearLicencias(inputs: LicenciaInput[]): Promise<Licencia[]> {
+      if (inputs.length === 0) return [];
+      // Todas las filas con las mismas claves (lo exige la inserción múltiple)
+      const filasNuevas = inputs.map((i) => ({
+        empresa_id: null,
+        estado: 'pedida',
+        coste: null,
+        fecha_solicitud: null,
+        fecha_concesion: null,
+        vencimiento_visado: null,
+        notas: null,
+        ...limpiarLicencia(i),
+      }));
+      return (await insertar('licencias', filasNuevas)).map(aLicencia);
+    },
+    async actualizarLicencia(id: string, cambios: LicenciaCambios): Promise<Licencia> {
+      return aLicencia(await actualizar('licencias', id, limpiarLicencia(cambios)));
+    },
+    borrarLicencia: (id: string) => borrar('licencias', id),
+
+    // ---- coches
+    async crearCoche(input: CocheInput): Promise<Coche> {
+      return aCoche((await insertar('coches', limpiarCoche(input)))[0]);
+    },
+    async actualizarCoche(id: string, cambios: CocheCambios): Promise<Coche> {
+      return aCoche(await actualizar('coches', id, limpiarCoche(cambios)));
+    },
+    borrarCoche: (id: string) => borrar('coches', id),
+
+    // ---- operaciones
+    async asignarLicencia(cocheId: string, licenciaId: string | null): Promise<void> {
+      const { error } = await sb.rpc('asignar_licencia', { p_coche: cocheId, p_licencia: licenciaId });
+      if (error) throw traducir(error);
+    },
+
+    async setTrabajando(cocheId: string, trabajando: boolean): Promise<void> {
+      await actualizar('coches', cocheId, { trabajando });
+    },
+  };
+}

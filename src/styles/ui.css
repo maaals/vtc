@@ -1,0 +1,711 @@
+/* =====================================================================
+   VTC · Componentes compartidos (src/components/ui)
+   ===================================================================== */
+
+/* ---- Botones ---- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+  min-height: var(--toque);
+  padding: 0 var(--esp-4);
+  border-radius: var(--radio-s);
+  border: 1px solid transparent;
+  background: var(--color-superficie-2);
+  color: var(--color-texto);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  transition: filter 0.12s, background 0.12s;
+  min-width: 0;
+}
+
+.btn:active {
+  filter: brightness(0.94);
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primario {
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+}
+
+.btn-secundario {
+  background: var(--color-superficie);
+  border-color: var(--color-borde-fuerte);
+  color: var(--color-primario);
+}
+
+.btn-peligro {
+  background: var(--color-rojo);
+  color: #fff;
+}
+
+.btn-peligro-suave {
+  background: var(--color-rojo-suave);
+  color: var(--color-rojo);
+}
+
+.btn-texto {
+  background: transparent;
+  color: var(--color-acento);
+  padding: 0 var(--esp-2);
+}
+
+.btn-bloque {
+  display: flex;
+  width: 100%;
+}
+
+.btn-s {
+  min-height: 36px;
+  padding: 0 var(--esp-3);
+  font-size: 0.875rem;
+  position: relative;
+}
+
+/* zona de toque de 44px aunque el botón mida 36 (igual que los chips) */
+.btn-s::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.btn-icono {
+  width: var(--toque);
+  height: var(--toque);
+  min-height: var(--toque);
+  padding: 0;
+  flex: none;
+  border-radius: var(--radio-pill);
+  background: transparent;
+  color: var(--color-texto-2);
+}
+
+.btn-icono:active {
+  background: var(--color-superficie-2);
+}
+
+.botonera {
+  display: flex;
+  gap: var(--esp-3);
+}
+
+.botonera > * {
+  flex: 1;
+}
+
+/* ---- Badge ---- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radio-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--color-gris-suave);
+  color: var(--color-gris);
+  flex: none;
+}
+
+.badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge--sin-punto::before {
+  display: none;
+}
+
+.badge--s {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 0.6875rem;
+}
+
+.badge--verde {
+  background: var(--color-verde-suave);
+  color: var(--color-verde);
+}
+
+.badge--ambar {
+  background: var(--color-ambar-suave);
+  color: var(--color-ambar);
+}
+
+.badge--gris {
+  background: var(--color-gris-suave);
+  color: var(--color-gris);
+}
+
+.badge--azul {
+  background: var(--color-azul-suave);
+  color: var(--color-azul);
+}
+
+.badge--turquesa {
+  background: var(--color-turquesa-suave);
+  color: var(--color-turquesa);
+}
+
+.badge--rojo {
+  background: var(--color-rojo-suave);
+  color: var(--color-rojo);
+}
+
+.badge--contorno {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* ---- Chips de filtro ---- */
+.chips {
+  display: flex;
+  gap: var(--esp-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 calc(var(--esp-4) * -1);
+  padding: 2px var(--esp-4);
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chips--envolver {
+  flex-wrap: wrap;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+}
+
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radio-pill);
+  border: 1px solid var(--color-borde-fuerte);
+  background: var(--color-superficie);
+  color: var(--color-texto-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  position: relative;
+}
+
+/* zona de toque de 44px aunque el chip mida 36 */
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.chip.activo {
+  background: var(--color-primario);
+  border-color: var(--color-primario);
+  color: #fff;
+}
+
+.chip-cuenta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+/* ---- Buscador ---- */
+.buscador {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.buscador > svg {
+  position: absolute;
+  left: 12px;
+  color: var(--color-texto-3);
+  pointer-events: none;
+}
+
+.buscador input {
+  width: 100%;
+  height: var(--toque);
+  padding: 0 44px 0 40px;
+  border-radius: var(--radio-pill);
+  border: 1px solid var(--color-borde-fuerte);
+  background: var(--color-superficie);
+  appearance: none;
+  min-width: 0;
+}
+
+.buscador input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.buscador-limpiar {
+  position: absolute;
+  right: 0;
+}
+
+/* ---- Campos de formulario ---- */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.campo-etiqueta {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-texto-2);
+}
+
+.campo-opcional {
+  font-weight: 400;
+  color: var(--color-texto-3);
+}
+
+.campo-control {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--esp-3);
+  border-radius: var(--radio-s);
+  border: 1px solid var(--color-borde-fuerte);
+  background: var(--color-superficie);
+  appearance: none;
+  min-width: 0;
+}
+
+textarea.campo-control {
+  padding: var(--esp-3);
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+select.campo-control {
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23536079' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 20px;
+  text-overflow: ellipsis;
+}
+
+input[type='date'].campo-control {
+  display: block;
+  line-height: 46px;
+}
+
+.campo-control:focus {
+  outline: none;
+  border-color: var(--color-acento);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-acento) 22%, transparent);
+}
+
+.campo-control::placeholder {
+  color: var(--color-texto-3);
+}
+
+.campo--error .campo-control {
+  border-color: var(--color-rojo);
+}
+
+.campo-error {
+  font-size: 0.8125rem;
+  color: var(--color-rojo);
+}
+
+.campo-ayuda {
+  font-size: 0.8125rem;
+  color: var(--color-texto-3);
+}
+
+.campo-con-sufijo {
+  position: relative;
+}
+
+.campo-con-sufijo .campo-control {
+  padding-right: 36px;
+}
+
+.campo-sufijo {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-texto-3);
+  pointer-events: none;
+}
+
+.campos-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--esp-3);
+}
+
+/* Selector segmentado (2-3 opciones) */
+.segmentos {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 3px;
+  border-radius: var(--radio-s);
+  background: var(--color-superficie-2);
+  gap: 3px;
+}
+
+.segmento {
+  min-height: var(--toque);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-weight: 600;
+  color: var(--color-texto-2);
+  padding: 0 var(--esp-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.segmento.activo {
+  background: var(--color-superficie);
+  color: var(--color-primario);
+  box-shadow: var(--sombra-1);
+}
+
+/* ---- Interruptor ---- */
+.interruptor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-3);
+  min-height: var(--toque);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  min-width: 0;
+}
+
+.interruptor-pista {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: var(--radio-pill);
+  background: var(--color-borde-fuerte);
+  transition: background 0.15s;
+}
+
+.interruptor-pista::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s;
+}
+
+.interruptor[aria-checked='true'] .interruptor-pista {
+  background: var(--color-verde);
+}
+
+.interruptor[aria-checked='true'] .interruptor-pista::after {
+  transform: translateX(20px);
+}
+
+.interruptor:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.interruptor-texto {
+  font-weight: 600;
+  min-width: 0;
+}
+
+/* ---- Estado vacío ---- */
+.vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-6) var(--esp-4);
+  text-align: center;
+  color: var(--color-texto-2);
+}
+
+.vacio-icono {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-superficie-2);
+  color: var(--color-texto-3);
+  margin-bottom: var(--esp-1);
+}
+
+.vacio-titulo {
+  font-weight: 650;
+  color: var(--color-texto);
+}
+
+.vacio-accion {
+  margin-top: var(--esp-3);
+}
+
+/* ---- Hoja inferior (bottom sheet) ---- */
+.hoja-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(13, 24, 44, 0.5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: aparecer 0.18s ease-out;
+}
+
+.hoja {
+  width: 100%;
+  max-width: var(--ancho-max);
+  max-height: min(92dvh, 92vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-superficie);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--sombra-3);
+  animation: subir 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  outline: none;
+}
+
+/* Con el teclado en pantalla (BottomSheet ajusta el fondo a la zona visible) la
+   hoja puede ocupar todo ese hueco y ya no hay que reservar la zona segura de abajo. */
+.hoja-fondo.hoja-fondo--teclado {
+  align-items: flex-end;
+  padding: 0;
+}
+
+.hoja-fondo--teclado .hoja {
+  max-height: 100%;
+}
+
+.hoja-fondo--teclado .hoja-pie,
+.hoja-fondo--teclado .hoja-cuerpo:last-child {
+  padding-bottom: var(--esp-3);
+}
+
+.hoja-asa {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 2px;
+  background: var(--color-borde-fuerte);
+}
+
+.hoja-cabecera {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-2) var(--esp-2) var(--esp-2) var(--esp-4);
+  min-height: 52px;
+}
+
+.hoja-titulo {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hoja-cuerpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: var(--esp-2) calc(var(--esp-4) + var(--seguro-der)) var(--esp-4) calc(var(--esp-4) + var(--seguro-izq));
+}
+
+.hoja-cuerpo:last-child {
+  padding-bottom: calc(var(--esp-4) + var(--seguro-abajo));
+}
+
+.hoja-pie {
+  flex: none;
+  padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + var(--seguro-abajo));
+  border-top: 1px solid var(--color-borde);
+  background: var(--color-superficie);
+}
+
+@keyframes subir {
+  from {
+    transform: translateY(40px);
+    opacity: 0.6;
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 700px) {
+  .hoja-fondo {
+    align-items: center;
+    padding: var(--esp-5);
+  }
+
+  .hoja {
+    max-width: 520px;
+    border-radius: 20px;
+    max-height: 86vh;
+  }
+
+  .hoja-asa {
+    display: none;
+  }
+
+  .hoja-cabecera {
+    padding-top: var(--esp-3);
+  }
+}
+
+/* ---- Diálogo de confirmación ---- */
+.dialogo-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(13, 24, 44, 0.55);
+  display: grid;
+  place-items: center;
+  padding: var(--esp-5);
+  animation: aparecer 0.15s ease-out;
+}
+
+.dialogo {
+  width: 100%;
+  max-width: 360px;
+  background: var(--color-superficie);
+  border-radius: 18px;
+  box-shadow: var(--sombra-2);
+  padding: var(--esp-5) var(--esp-4) var(--esp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  outline: none;
+}
+
+.dialogo-titulo {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.dialogo-mensaje {
+  color: var(--color-texto-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Avisos (toasts) ---- */
+.avisos {
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* por encima del botón "+" (56px + su margen) para no taparlo */
+  bottom: calc(var(--alto-tabbar) + var(--seguro-abajo) + var(--esp-4) + 56px + var(--esp-3));
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-4);
+  pointer-events: none;
+}
+
+/* Con una hoja abierta van arriba: abajo taparían sus botones (Guardar, Cerrar...). */
+body.hoja-abierta .avisos {
+  bottom: auto;
+  top: calc(var(--seguro-arriba) + var(--esp-3));
+}
+
+.aviso {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  width: 100%;
+  max-width: 480px;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio-s);
+  border: 0;
+  background: #1d2735;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  text-align: left;
+  box-shadow: var(--sombra-2);
+  animation: subir 0.2s ease-out;
+  overflow-wrap: anywhere;
+}
+
+.aviso svg {
+  flex: none;
+}
+
+.aviso--error {
+  background: var(--color-rojo);
+}
+
+.aviso--ok svg {
+  color: #6ee7a8;
+}
+
+/* ---- Botón flotante "+" ---- */
+.fab {
+  position: fixed;
+  z-index: 25;
+  right: max(calc(var(--esp-4) + var(--seguro-der)), calc(50% - var(--ancho-max) / 2 + var(--esp-4)));
+  bottom: calc(var(--alto-tabbar) + var(--seguro-abajo) + var(--esp-4));
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-acento);
+  color: #fff;
+  box-shadow: var(--sombra-2);
+  transition: transform 0.12s;
+}
+
+.fab:active {
+  transform: scale(0.94);
+}
