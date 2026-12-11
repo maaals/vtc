@@ -12,6 +12,7 @@ import type {
   EmpresaCambios,
   EmpresaInput,
   HistorialEntrada,
+  Ingreso,
   Licencia,
   LicenciaCambios,
   LicenciaInput,
@@ -78,6 +79,16 @@ export interface Backend {
   crearCoche(input: CocheInput): Promise<Coche>;
   actualizarCoche(id: string, cambios: CocheCambios): Promise<Coche>;
   borrarCoche(id: string): Promise<void>;
+
+  // ---- ingresos
+  /**
+   * Apunta lo que ha ingresado un coche en un mes (`mes` = "aaaa-mm" o "aaaa-mm-01").
+   * Si ya había un apunte de ese coche y mes, lo sustituye. Con `importe` null lo borra.
+   * `notas` sin indicar (undefined) conserva las que hubiera.
+   * Devuelve el apunte guardado, o null si se ha borrado (o no había nada que borrar).
+   */
+  guardarIngreso(cocheId: string, mes: string, importe: number | null, notas?: string | null): Promise<Ingreso | null>;
+  borrarIngreso(id: string): Promise<void>;
 
   // ---- operaciones
   /** Asigna la licencia al coche (quitándosela a otro si la tenía). null = quitarla. */

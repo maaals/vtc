@@ -34,7 +34,8 @@ function infoDeRuta(ruta: string): InfoRuta {
   if (ruta === '/mas') return { titulo: 'Más', fab: true };
   if (ruta === '/mas/empresas') return { titulo: 'Empresas', atras: '/mas', fab: false };
   if (ruta === '/mas/conductores') return { titulo: 'Conductores', atras: '/mas', fab: false };
-  if (ruta === '/mas/inversion') return { titulo: 'Inversión', atras: '/mas', fab: false };
+  if (ruta === '/mas/ingresos') return { titulo: 'Ingresos del mes', atras: '/mas', fab: false };
+  if (ruta === '/mas/inversion') return { titulo: 'Inversión y beneficio', atras: '/mas', fab: false };
   if (ruta === '/mas/historial') return { titulo: 'Historial', atras: '/mas', fab: false };
   if (ruta === '/mas/datos') return { titulo: 'Importar y exportar', atras: '/mas', fab: false };
   if (ruta.startsWith('/mas/')) return { titulo: 'Más', atras: '/mas', fab: false };

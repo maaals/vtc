@@ -2,6 +2,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ErrorApp, type Backend, type FiltroHistorial } from './api';
 import { normalizarMatricula } from './formato';
+import { INGRESO_NEGATIVO, normalizarMes } from './ingresos';
+import { IMPORTE_MAL_ESCRITO } from './reglas';
 import type {
   Coche,
   CocheCambios,
@@ -14,6 +16,7 @@ import type {
   EmpresaCambios,
   EmpresaInput,
   HistorialEntrada,
+  Ingreso,
   Licencia,
   LicenciaCambios,
   LicenciaInput,
@@ -34,7 +37,25 @@ const DUPLICADOS: Record<string, string> = {
   coches_conductor_id_key: 'Ese conductor ya está en otro coche.',
   licencias_referencia_key: 'Ya existe una licencia con esa referencia.',
   empresas_nombre_key: 'Ya existe una empresa con ese nombre.',
+  ingresos_coche_mes_key: 'Ese coche ya tiene ingresos apuntados en ese mes.',
 };
+
+/** Restricciones CHECK con un mensaje propio. */
+const NO_PERMITIDOS: Record<string, string> = {
+  licencias_venta_check: 'Una licencia vendida necesita su precio de venta; las demás no pueden tenerlo.',
+  ingresos_importe_check: INGRESO_NEGATIVO,
+  ingresos_mes_check: 'El mes de los ingresos no es válido.',
+};
+
+/** La aplicación es más nueva que la base de datos: falta volver a ejecutar schema.sql. */
+const BD_SIN_ACTUALIZAR =
+  'La base de datos todavía no está actualizada: hay que volver a ejecutar supabase/schema.sql en Supabase.';
+
+/** ¿El error es "esa tabla o esa columna no existe"? (base de datos sin actualizar) */
+function faltaEnBaseDeDatos(e: ErrorSupabase | null | undefined): boolean {
+  const code = e?.code ?? '';
+  return code === 'PGRST205' || code === 'PGRST204' || code === '42P01' || code === '42703';
+}
 
 /** Traduce los errores de Supabase/Postgres a un mensaje en español. */
 function traducir(e: ErrorSupabase | null | undefined): ErrorApp {
@@ -46,7 +67,15 @@ function traducir(e: ErrorSupabase | null | undefined): ErrorApp {
     }
     return new ErrorApp('Ya existe un registro con esos datos.');
   }
-  if (code === '23514') return new ErrorApp('Hay un valor que no está permitido.');
+  if (faltaEnBaseDeDatos(e)) return new ErrorApp(BD_SIN_ACTUALIZAR);
+  if (code === '23514') {
+    // la restricción antigua de estados no conoce 'vendida'
+    if (msg.includes('licencias_estado_check')) return new ErrorApp(BD_SIN_ACTUALIZAR);
+    for (const [restriccion, texto] of Object.entries(NO_PERMITIDOS)) {
+      if (msg.includes(restriccion)) return new ErrorApp(texto);
+    }
+    return new ErrorApp('Hay un valor que no está permitido.');
+  }
   if (code === '23503') return new ErrorApp('El registro relacionado ya no existe. Actualiza e inténtalo de nuevo.');
   if (code === '42501' || /row-level security|permission denied/i.test(msg)) {
     return new ErrorApp('No tienes permiso para hacer eso. Vuelve a iniciar sesión.');
@@ -109,6 +138,25 @@ function limpiarLicencia(c: LicenciaCambios): Record<string, unknown> {
   if (c.fecha_concesion !== undefined) r.fecha_concesion = c.fecha_concesion || null;
   if (c.vencimiento_visado !== undefined) r.vencimiento_visado = c.vencimiento_visado || null;
   if (c.notas !== undefined) r.notas = txt(c.notas);
+  if (c.precio_venta !== undefined) {
+    // NaN (importe mal escrito) no es "sin precio": se rechaza
+    if (c.precio_venta !== null && !Number.isFinite(c.precio_venta)) throw new ErrorApp(IMPORTE_MAL_ESCRITO);
+    r.precio_venta = c.precio_venta ?? null;
+  }
+  if (c.fecha_venta !== undefined) r.fecha_venta = c.fecha_venta || null;
+  return r;
+}
+
+/**
+ * Fila para dar de alta una licencia. Las columnas de venta solo se envían si
+ * la licencia entra ya vendida (así las altas normales no dependen de ellas).
+ */
+function licenciaNueva(i: LicenciaInput): Record<string, unknown> {
+  const r = limpiarLicencia(i);
+  if (r.estado !== 'vendida') {
+    delete r.precio_venta;
+    delete r.fecha_venta;
+  }
   return r;
 }
 
@@ -124,7 +172,22 @@ function aCoche(f: Record<string, unknown>): Coche {
 }
 
 function aLicencia(f: Record<string, unknown>): Licencia {
-  return { ...(f as unknown as Licencia), coste: aNumero(f.coste) };
+  return {
+    ...(f as unknown as Licencia),
+    coste: aNumero(f.coste),
+    precio_venta: aNumero(f.precio_venta),
+    fecha_venta: (f.fecha_venta as string | null | undefined) ?? null,
+  };
+}
+
+function aIngreso(f: Record<string, unknown>): Ingreso {
+  return {
+    ...(f as unknown as Ingreso),
+    coche_id: (f.coche_id as string | null | undefined) ?? null,
+    mes: String(f.mes ?? '').slice(0, 10),
+    importe: aNumero(f.importe) ?? 0,
+    notas: (f.notas as string | null | undefined) ?? null,
+  };
 }
 
 type Fila = Record<string, unknown>;
@@ -173,6 +236,33 @@ export function crearBackendSupabase(url: string, anonKey: string): Backend {
     const { data, error } = await sb.from(tabla).select('*').order(orden, { ascending: true });
     if (error) throw traducir(error);
     return (data ?? []) as Fila[];
+  }
+
+  /**
+   * Todos los ingresos, del mes más reciente al más antiguo. Se piden por páginas
+   * (la API devuelve como mucho 1.000 filas por petición y esta tabla crece cada mes).
+   * Si la tabla todavía no existe (base de datos sin actualizar) no hay ingresos:
+   * el resto de la aplicación sigue funcionando.
+   */
+  async function todosLosIngresos(): Promise<Ingreso[]> {
+    const PAGINA = 1000;
+    const todos: Ingreso[] = [];
+    for (let desde = 0; ; desde += PAGINA) {
+      const { data, error } = await sb
+        .from('ingresos')
+        .select('*')
+        .order('mes', { ascending: false })
+        .order('matricula', { ascending: true })
+        .order('id', { ascending: true })
+        .range(desde, desde + PAGINA - 1);
+      if (error) {
+        if (faltaEnBaseDeDatos(error)) return [];
+        throw traducir(error);
+      }
+      const pagina = (data ?? []) as Fila[];
+      todos.push(...pagina.map(aIngreso));
+      if (pagina.length < PAGINA) return todos;
+    }
   }
 
   async function insertar(tabla: string, valores: Fila | Fila[]): Promise<Fila[]> {
@@ -257,11 +347,12 @@ export function crearBackendSupabase(url: string, anonKey: string): Backend {
     },
 
     async loadAll(): Promise<Datos> {
-      const [empresas, conductores, licencias, coches, perfiles, historial] = await Promise.all([
+      const [empresas, conductores, licencias, coches, ingresos, perfiles, historial] = await Promise.all([
         filas('empresas', 'nombre'),
         filas('conductores', 'nombre'),
         filas('licencias', 'referencia'),
         filas('coches', 'matricula'),
+        todosLosIngresos(),
         filas('perfiles', 'nombre'),
         this.listarHistorial({ limite: 300 }),
       ]);
@@ -270,6 +361,7 @@ export function crearBackendSupabase(url: string, anonKey: string): Backend {
         conductores: conductores as unknown as Conductor[],
         licencias: licencias.map(aLicencia),
         coches: coches.map(aCoche),
+        ingresos,
         perfiles: perfiles as unknown as Perfil[],
         historial,
       };
@@ -344,11 +436,13 @@ export function crearBackendSupabase(url: string, anonKey: string): Backend {
 
     // ---- licencias
     async crearLicencia(input: LicenciaInput): Promise<Licencia> {
-      return aLicencia((await insertar('licencias', limpiarLicencia(input)))[0]);
+      return aLicencia((await insertar('licencias', licenciaNueva(input)))[0]);
     },
     async crearLicencias(inputs: LicenciaInput[]): Promise<Licencia[]> {
       if (inputs.length === 0) return [];
-      // Todas las filas con las mismas claves (lo exige la inserción múltiple)
+      // Todas las filas con las mismas claves (lo exige la inserción múltiple).
+      // Las columnas de venta solo van si alguna licencia entra ya vendida.
+      const hayVendidas = inputs.some((i) => i.estado === 'vendida');
       const filasNuevas = inputs.map((i) => ({
         empresa_id: null,
         estado: 'pedida',
@@ -357,7 +451,8 @@ export function crearBackendSupabase(url: string, anonKey: string): Backend {
         fecha_concesion: null,
         vencimiento_visado: null,
         notas: null,
-        ...limpiarLicencia(i),
+        ...(hayVendidas ? { precio_venta: null, fecha_venta: null } : {}),
+        ...licenciaNueva(i),
       }));
       return (await insertar('licencias', filasNuevas)).map(aLicencia);
     },
@@ -374,6 +469,26 @@ export function crearBackendSupabase(url: string, anonKey: string): Backend {
       return aCoche(await actualizar('coches', id, limpiarCoche(cambios)));
     },
     borrarCoche: (id: string) => borrar('coches', id),
+
+    // ---- ingresos
+    async guardarIngreso(cocheId: string, mes: string, importe: number | null, notas?: string | null): Promise<Ingreso | null> {
+      const m = normalizarMes(mes);
+      if (!m) throw new ErrorApp('Indica el mes de los ingresos.');
+      if (importe === null || importe === undefined) {
+        const { error } = await sb.from('ingresos').delete().eq('coche_id', cocheId).eq('mes', m);
+        if (error) throw traducir(error);
+        return null;
+      }
+      if (!Number.isFinite(importe)) throw new ErrorApp(IMPORTE_MAL_ESCRITO);
+      if (importe < 0) throw new ErrorApp(INGRESO_NEGATIVO);
+      // La matrícula la pone la base de datos (la del coche). Sin `notas` se conservan las que hubiera.
+      const fila: Fila = { coche_id: cocheId, mes: m, importe: Math.round(importe * 100) / 100 };
+      if (notas !== undefined) fila.notas = txt(notas);
+      const { data, error } = await sb.from('ingresos').upsert(fila, { onConflict: 'coche_id,mes' }).select('*').single();
+      if (error) throw traducir(error);
+      return aIngreso(data as Fila);
+    },
+    borrarIngreso: (id: string) => borrar('ingresos', id),
 
     // ---- operaciones
     async asignarLicencia(cocheId: string, licenciaId: string | null): Promise<void> {

@@ -22,13 +22,14 @@ export function cochesDeCiudad(c: CiudadMapa): number {
   return c.trabajando.length + c.parados.length;
 }
 
-/** Una entrada por ciudad con licencias, ordenadas por nombre. */
+/** Una entrada por ciudad con licencias nuestras (las vendidas no cuentan), ordenadas por nombre. */
 export function ciudadesMapa(licencias: Licencia[], coches: Coche[]): CiudadMapa[] {
   const cochePorLicencia = new Map<string, Coche>();
   for (const c of coches) if (c.licencia_id) cochePorLicencia.set(c.licencia_id, c);
 
   const porCiudad = new Map<string, CiudadMapa>();
   for (const l of licencias) {
+    if (l.estado === 'vendida') continue;
     let c = porCiudad.get(l.ciudad);
     if (!c) {
       c = {

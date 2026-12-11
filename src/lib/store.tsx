@@ -32,6 +32,7 @@ import type {
   EmpresaCambios,
   EmpresaInput,
   HistorialEntrada,
+  Ingreso,
   Licencia,
   LicenciaCambios,
   LicenciaInput,
@@ -45,9 +46,23 @@ const DATOS_VACIOS: Datos = {
   conductores: [],
   licencias: [],
   coches: [],
+  ingresos: [],
   perfiles: [],
   historial: [],
 };
+
+/** Un cambio de la pantalla "Ingresos del mes": importe null = borrar el apunte. */
+export interface CambioIngreso {
+  cocheId: string;
+  mes: string;
+  importe: number | null;
+}
+
+export interface ResultadoIngresos {
+  guardados: number;
+  /** Coches cuyo cambio no se ha podido guardar, con el motivo. */
+  fallidos: { cocheId: string; motivo: string }[];
+}
 
 export interface Store {
   // ---- modo y sesión
@@ -73,6 +88,8 @@ export interface Store {
   conductores: Conductor[];
   licencias: Licencia[];
   coches: Coche[];
+  /** Ingresos mensuales de los coches, del mes más reciente al más antiguo. */
+  ingresos: Ingreso[];
   perfiles: Perfil[];
   /** Últimas 300 entradas, de más reciente a más antigua. */
   historial: HistorialEntrada[];
@@ -112,6 +129,15 @@ export interface Store {
   crearCoche(input: CocheInput): Promise<Coche | null>;
   actualizarCoche(id: string, cambios: CocheCambios): Promise<Coche | null>;
   borrarCoche(id: string): Promise<boolean>;
+
+  /** Apunta (o sustituye) los ingresos de un coche en un mes. importe null = borrar el apunte. */
+  guardarIngreso(cocheId: string, mes: string, importe: number | null, notas?: string | null): Promise<boolean>;
+  borrarIngreso(id: string): Promise<boolean>;
+  /**
+   * Guarda varios cambios de golpe (pantalla "Ingresos del mes"). No enseña avisos:
+   * devuelve cuántos se han guardado y cuáles han fallado, para que la pantalla lo cuente.
+   */
+  guardarIngresos(cambios: CambioIngreso[]): Promise<ResultadoIngresos>;
 
   /** Asigna la licencia al coche (se la quita a otro si la tenía). null = quitarla. */
   asignarLicencia(cocheId: string, licenciaId: string | null): Promise<boolean>;
@@ -230,7 +256,7 @@ export function StoreProvider({ children, backend }: { children: ReactNode; back
   );
 
   const store = useMemo<Store>(() => {
-    const { empresas, conductores, licencias, coches, perfiles, historial } = datos;
+    const { empresas, conductores, licencias, coches, ingresos, perfiles, historial } = datos;
     const mapaEmpresas = new Map(empresas.map((e) => [e.id, e]));
     const mapaConductores = new Map(conductores.map((c) => [c.id, c]));
     const mapaLicencias = new Map(licencias.map((l) => [l.id, l]));
@@ -276,6 +302,7 @@ export function StoreProvider({ children, backend }: { children: ReactNode; back
       conductores,
       licencias,
       coches,
+      ingresos,
       perfiles,
       historial,
       refrescar,
@@ -290,7 +317,7 @@ export function StoreProvider({ children, backend }: { children: ReactNode; back
       cocheDeLicencia: (licenciaId) => cochePorLicencia.get(licenciaId) ?? cocheDeLicenciaRegla(licenciaId, coches),
       licenciaDeCoche: (coche) => (coche.licencia_id ? mapaLicencias.get(coche.licencia_id) : undefined),
       ciudadDeCoche: (coche) => ciudadDeCocheRegla(coche, licencias),
-      historialDe: (tabla, id) => historialDeRegla(historial, tabla, id),
+      historialDe: (tabla, id) => historialDeRegla(historial, tabla, id, ingresos),
 
       crearEmpresa: (input) => valor(() => be.crearEmpresa(input)),
       actualizarEmpresa: (id, cambios) => valor(() => be.actualizarEmpresa(id, cambios)),
@@ -308,6 +335,28 @@ export function StoreProvider({ children, backend }: { children: ReactNode; back
       crearCoche: (input) => valor(() => be.crearCoche(input)),
       actualizarCoche: (id, cambios) => valor(() => be.actualizarCoche(id, cambios)),
       borrarCoche: (id) => hecho(() => be.borrarCoche(id)),
+
+      guardarIngreso: (cocheId, mes, importe, notas) => hecho(() => be.guardarIngreso(cocheId, mes, importe, notas)),
+      borrarIngreso: (id) => hecho(() => be.borrarIngreso(id)),
+      async guardarIngresos(cambios) {
+        const resultado: ResultadoIngresos = { guardados: 0, fallidos: [] };
+        // cada coche por separado (si uno falla, los demás se guardan igual), de 6 en 6
+        // para que guardar el mes entero no tarde en el móvil
+        const cola = [...cambios];
+        const trabajar = async () => {
+          for (let c = cola.shift(); c; c = cola.shift()) {
+            try {
+              await be.guardarIngreso(c.cocheId, c.mes, c.importe);
+              resultado.guardados += 1;
+            } catch (e) {
+              resultado.fallidos.push({ cocheId: c.cocheId, motivo: mensajeDeError(e) });
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(6, cola.length) }, trabajar));
+        await refrescar();
+        return resultado;
+      },
 
       asignarLicencia: (cocheId, licenciaId) => hecho(() => be.asignarLicencia(cocheId, licenciaId)),
 

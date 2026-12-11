@@ -54,7 +54,7 @@ export default function Alertas() {
 
   const conFecha =
     coches.filter((c) => c.vencimiento_itv || c.vencimiento_seguro).length +
-    licencias.filter((l) => l.vencimiento_visado).length;
+    licencias.filter((l) => l.vencimiento_visado && l.estado !== 'vendida').length;
 
   if (todas.length === 0) {
     return (

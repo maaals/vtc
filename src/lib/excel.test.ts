@@ -64,6 +64,8 @@ function licencia(id: string, referencia: string, ciudad: string, estado: Licenc
     vencimiento_visado: null,
     notas: null,
     creado_en: null,
+    precio_venta: null,
+    fecha_venta: null,
   };
 }
 
@@ -328,11 +330,13 @@ describe('excel · plantilla', () => {
       'Referencia*',
       'Ciudad*',
       'Empresa',
-      'Estado (pedida/concedida)',
+      'Estado (pedida/concedida/vendida)',
       'Coste',
       'Fecha de solicitud',
       'Fecha de concesión',
       'Vencimiento del visado',
+      'Precio de venta',
+      'Fecha de venta',
       'Notas',
     ]);
     // una fila de ejemplo en cada hoja, con fechas e importes de verdad
@@ -512,15 +516,15 @@ describe('excel · plan de importación', () => {
         'Fecha de solicitud': utc(2025, 3, 10),
         'Fecha de concesión': '22/9/25',
       },
-      /* 3 */ { 'Referencia*': 'bio-01', 'Ciudad*': 'Otra ciudad', 'Estado (pedida/concedida)': 'no vale pero ya existe' },
+      /* 3 */ { 'Referencia*': 'bio-01', 'Ciudad*': 'Otra ciudad', 'Estado (pedida/concedida/vendida)': 'no vale pero ya existe' },
       /* 4 */ { 'Referencia*': 'NUE-01', 'Ciudad*': 'Bilbao' },
-      /* 5 */ { 'Referencia*': 'ERR-01', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida)': 'en trámite', Empresa: 'Empresa Fantasma' },
+      /* 5 */ { 'Referencia*': 'ERR-01', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida/vendida)': 'en trámite', Empresa: 'Empresa Fantasma' },
       /* 6 */ { 'Referencia*': 'ERR-02' },
       /* 7 */ { 'Referencia*': 'ERR-03', 'Ciudad*': 'Vigo', 'Fecha de solicitud': '10/03/2026', 'Fecha de concesión': '01/01/2026' },
       /* 8 */ {
         'Referencia*': 'NUE-02',
         'Ciudad*': ' Vigo ',
-        'Estado (pedida/concedida)': 'PEDIDA',
+        'Estado (pedida/concedida/vendida)': 'PEDIDA',
         Coste: 1500,
         'Vencimiento del visado': 46206,
         Notas: 'nota',
@@ -585,6 +589,8 @@ describe('excel · plan de importación', () => {
       fecha_concesion: '2025-09-22',
       vencimiento_visado: null,
       notas: null,
+      precio_venta: null,
+      fecha_venta: null,
     });
     expect(nue1.empresa).toMatchObject({ nombre: 'Nueva Flota', id: null });
     expect(nue2.datos).toMatchObject({
@@ -626,7 +632,7 @@ describe('excel · plan de importación', () => {
       'Fecha de inicio: no se entiende la fecha «32/13/2026» (usa dd/mm/aaaa).',
     ]);
     expect(de(plan.errores, 'Coches', 14)).toEqual(['Falta la matrícula.']);
-    expect(de(plan.errores, 'Licencias', 5)).toEqual(['Estado: estado desconocido «en trámite» (usa pedida o concedida).']);
+    expect(de(plan.errores, 'Licencias', 5)).toEqual(['Estado: estado desconocido «en trámite» (usa pedida, concedida o vendida).']);
     expect(de(plan.errores, 'Licencias', 6)).toEqual(['Falta la ciudad.']);
     expect(de(plan.errores, 'Licencias', 7)).toEqual(['La concesión no puede ser anterior a la solicitud.']);
     expect(de(plan.errores, 'Licencias', 9)).toEqual(['Falta la referencia.']);
@@ -755,8 +761,21 @@ describe('excel · exportación', () => {
       vencimiento_seguro: '2026-12-31',
       notas: 'nota de coche',
     };
+    // una licencia vendida (sin coche) y los ingresos de dos meses
+    d.licencias.push({
+      ...licencia('L4', 'BIO-03', 'Bilbao', 'vendida'),
+      coste: 60000,
+      precio_venta: 80000.5,
+      fecha_venta: '2026-11-15',
+    });
     return {
       ...d,
+      ingresos: [
+        { id: 'i1', coche_id: 'C1', matricula: '1111 BBB', mes: '2026-10-01', importe: 3000, notas: null, creado_en: null },
+        { id: 'i2', coche_id: 'C2', matricula: '2222 CCC', mes: '2026-11-01', importe: 2800.75, notas: 'faltan días', creado_en: null },
+        { id: 'i3', coche_id: 'C1', matricula: '1111 BBB', mes: '2026-11-01', importe: 3200, notas: null, creado_en: null },
+        { id: 'i4', coche_id: null, matricula: '9999 ZZZ', mes: '2026-09-01', importe: 100, notas: 'coche borrado', creado_en: null },
+      ],
       historial: [
         {
           id: 2,
@@ -789,9 +808,9 @@ describe('excel · exportación', () => {
     expect(nombreArchivoExportacion()).toMatch(/^vtc-\d{4}-\d{2}-\d{2}\.xlsx$/);
   });
 
-  it('lleva las cinco hojas, con las columnas de la plantilla y las calculadas al final', () => {
+  it('lleva las seis hojas, con las columnas de la plantilla y las calculadas al final', () => {
     const hojas = hojasExportacion(datos());
-    expect(hojas.map((h) => h.nombre)).toEqual(['Coches', 'Licencias', 'Conductores', 'Empresas', 'Historial']);
+    expect(hojas.map((h) => h.nombre)).toEqual(['Coches', 'Licencias', 'Ingresos', 'Conductores', 'Empresas', 'Historial']);
     const [plantillaCoches, plantillaLicencias] = hojasPlantilla();
     expect(hojas[0].columnas.map((c) => c.titulo)).toEqual([...plantillaCoches.columnas.map((c) => c.titulo), 'Ciudad', 'Estado']);
     expect(hojas[1].columnas.map((c) => c.titulo)).toEqual([
@@ -845,22 +864,48 @@ describe('excel · exportación', () => {
         utc(2025, 3, 10),
         utc(2025, 9, 22),
         utc(2027, 9, 22),
+        null,
+        null,
         'nota de licencia',
         'Concedida',
         null,
       ],
-      ['BIO-02', 'Bilbao', null, 'concedida', null, null, null, null, null, 'Trabajando', '1111 BBB'],
-      ['MAD-01', 'Madrid', null, 'pedida', null, null, null, null, null, 'Pedida', null],
+      ['BIO-02', 'Bilbao', null, 'concedida', null, null, null, null, null, null, null, 'Trabajando', '1111 BBB'],
+      ['BIO-03', 'Bilbao', null, 'vendida', 60000, null, null, null, 80000.5, utc(2026, 11, 15), null, 'Vendida', null],
+      ['MAD-01', 'Madrid', null, 'pedida', null, null, null, null, null, null, null, 'Pedida', null],
     ]);
+    const titulos = licencias.columnas.map((c) => c.titulo);
+    expect(licencias.columnas[titulos.indexOf('Precio de venta')].tipo).toBe('importe');
+    expect(licencias.columnas[titulos.indexOf('Fecha de venta')].tipo).toBe('fecha');
+  });
+
+  it('exporta los ingresos: un apunte por fila, del mes más reciente al más antiguo', () => {
+    const ingresos = hojasExportacion(datos())[2];
+    expect(ingresos.nombre).toBe('Ingresos');
+    expect(ingresos.columnas.map((c) => [c.titulo, c.tipo])).toEqual([
+      ['Matrícula', 'texto'],
+      ['Mes', 'mes'],
+      ['Importe', 'importe'],
+      ['Notas', 'texto'],
+    ]);
+    expect(ingresos.filas).toEqual([
+      ['1111 BBB', utc(2026, 11, 1), 3200, null],
+      ['2222 CCC', utc(2026, 11, 1), 2800.75, 'faltan días'],
+      ['1111 BBB', utc(2026, 10, 1), 3000, null],
+      ['9999 ZZZ', utc(2026, 9, 1), 100, 'coche borrado'],
+    ]);
+    // sin ingresos, la hoja sale igualmente (vacía)
+    expect(hojasExportacion({ ...datos(), ingresos: [] })[2].filas).toEqual([]);
   });
 
   it('exporta conductores, empresas e historial', () => {
-    const [, , conductores, empresas, historial] = hojasExportacion(datos());
+    const [, , , conductores, empresas, historial] = hojasExportacion(datos());
     expect(conductores.filas).toEqual([
       ['Ana Ruiz', '600111222', null],
       ['José Pérez', null, '1111 BBB'],
     ]);
     expect(empresas.filas).toEqual([['Auro Móvil, S.L.', 1, 1]]);
+    expect(historial.nombre).toBe('Historial');
     expect(historial.columnas.map((c) => c.titulo)).toEqual(['Fecha y hora', 'Usuario', 'Descripción']);
     expect(historial.columnas[0].tipo).toBe('fechaHora');
     expect(historial.filas).toEqual([
@@ -959,12 +1004,17 @@ describe('excel · archivo .xlsx de verdad (librería)', () => {
     await be.setTrabajando('coche-1001BBB', true);
     await be.actualizarCoche('coche-1001BBB', { conductor_id: conductor.id, coste: 1234.56, fecha_inicio: '2026-01-15' });
     await be.actualizarLicencia('lic-BIO-01', { coste: 1500, fecha_concesion: '2026-10-01', vencimiento_visado: '2028-10-01' });
+    // una licencia vendida y unos ingresos: también van y vuelven
+    await be.actualizarLicencia('lic-BIO-05', { coste: 60000 });
+    await be.actualizarLicencia('lic-BIO-05', { estado: 'vendida', precio_venta: 80000.5, fecha_venta: '2026-11-15' });
+    await be.guardarIngreso('coche-1001BBB', '2026-11', 3200.4, 'noviembre');
+    await be.guardarIngreso('coche-1002BBB', '2026-10', 2800);
     const datos = await be.loadAll();
     expect(datos.historial.length).toBeGreaterThan(0);
 
     const exportadas = hojasExportacion(datos);
     const hojas = await leerArchivoExcel(await escribirLibro(exportadas));
-    expect(hojas.map((h) => h.nombre)).toEqual(['Coches', 'Licencias', 'Conductores', 'Empresas', 'Historial']);
+    expect(hojas.map((h) => h.nombre)).toEqual(['Coches', 'Licencias', 'Ingresos', 'Conductores', 'Empresas', 'Historial']);
     // lo leído es lo mismo que se escribió (salvo los huecos finales, que la librería recorta)
     for (let i = 0; i < exportadas.length; i++) {
       const esperado = hojaExcelACruda(exportadas[i]).filas;
@@ -978,7 +1028,19 @@ describe('excel · archivo .xlsx de verdad (librería)', () => {
     expect(fila1001?.[5]).toBe(1234.56);
     expect(fila1001?.[6]).toEqual(utc(2026, 1, 15));
     expect(fila1001?.slice(9, 12)).toEqual(['BIO-01', 'Ana Ruiz', 'sí']);
-    expect(hojas[4].filas[1][0]).toBeInstanceOf(Date);
+    expect(hojas[5].filas[1][0]).toBeInstanceOf(Date);
+    // la licencia vendida: estado, precio (número) y fecha de venta (fecha de verdad)
+    const iPrecio = T_LICENCIAS.indexOf('Precio de venta');
+    const bio05 = hojas[1].filas.find((f) => f[0] === 'BIO-05');
+    expect(bio05?.[3]).toBe('vendida');
+    expect(bio05?.[iPrecio]).toBe(80000.5);
+    expect(bio05?.[iPrecio + 1]).toEqual(utc(2026, 11, 15));
+    // ingresos: el mes vuelve como fecha (día 1) y el importe como número
+    expect(hojas[2].filas).toEqual([
+      ['Matrícula', 'Mes', 'Importe', 'Notas'],
+      ['1001 BBB', utc(2026, 11, 1), 3200.4, 'noviembre'],
+      ['1002 BBB', utc(2026, 10, 1), 2800, null],
+    ]);
 
     const plan = prepararImportacion(hojas, datos);
     expect(planVacio(plan)).toBe(true);
@@ -1024,8 +1086,8 @@ describe('excel · ejecutar la importación', () => {
       /* 6 */ { 'Matrícula*': '2004 FFF', 'Licencia (referencia)': 'MAD-01', Conductor: 'Luis Nuevo' },
     ]),
     tabla('Licencias', T_LICENCIAS, [
-      /* 2 */ { 'Referencia*': 'VIG-01', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida)': 'concedida', Empresa: 'Flota Nueva', Coste: 1500 },
-      /* 3 */ { 'Referencia*': 'VIG-02', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida)': 'pedida' },
+      /* 2 */ { 'Referencia*': 'VIG-01', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida/vendida)': 'concedida', Empresa: 'Flota Nueva', Coste: 1500 },
+      /* 3 */ { 'Referencia*': 'VIG-02', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida/vendida)': 'pedida' },
       /* 4 */ { 'Referencia*': 'BIO-02', 'Ciudad*': 'Bilbao' },
     ]),
   ];
@@ -1213,5 +1275,186 @@ describe('excel · ejecutar la importación', () => {
     const r = await ejecutarImportacion(plan, accionesDe(be));
     expect(r).toMatchObject({ empresas: 0, conductores: 0, licencias: 0, coches: 0, fallos: [], interrumpida: false });
     expect((await be.loadAll()).historial).toEqual([]);
+  });
+});
+
+// ------------------------------------------------------- licencias vendidas
+
+describe('excel · licencias vendidas', () => {
+  const ESTADO = 'Estado (pedida/concedida/vendida)';
+
+  it('reconoce el estado "vendida" y el título de antes sigue valiendo', () => {
+    expect(leerEstado('Vendida')).toEqual({ ok: true, valor: 'vendida' });
+    expect(leerEstado(' VENDIDO ')).toEqual({ ok: true, valor: 'vendida' });
+    expect(normalizarCabecera(ESTADO)).toBe('estado');
+    expect(normalizarCabecera('Estado (pedida/concedida)')).toBe('estado');
+    expect(normalizarCabecera('Precio de venta')).toBe('precio de venta');
+    // "Precio" a secas sigue siendo el coste; "Precio de venta" es otra columna
+    const c = localizarCabecera([['Referencia', 'Precio', 'Precio de venta', 'Fecha venta']], COLUMNAS_LICENCIAS, 'referencia');
+    expect([...(c?.columnas ?? [])]).toEqual([
+      ['referencia', 0],
+      ['coste', 1],
+      ['precio_venta', 2],
+      ['fecha_venta', 3],
+    ]);
+    expect(c?.desconocidas).toEqual([]);
+  });
+
+  it('una plantilla antigua (sin columnas de venta) se sigue importando igual', () => {
+    const antiguos = T_LICENCIAS.filter((t) => t !== 'Precio de venta' && t !== 'Fecha de venta').map((t) =>
+      t === ESTADO ? 'Estado (pedida/concedida)' : t,
+    );
+    const plan = prepararImportacion(
+      [tabla('Licencias', antiguos, [{ 'Referencia*': 'VIG-01', 'Ciudad*': 'Vigo', 'Estado (pedida/concedida)': 'concedida', Coste: 1500 }])],
+      datosBase(),
+    );
+    expect(plan.errores).toEqual([]);
+    expect(plan.avisos).toEqual([]);
+    expect(plan.generales).toEqual(['El archivo no tiene hoja «Coches»: solo se importan licencias.']);
+    expect(plan.licencias.map((l) => l.datos)).toEqual([
+      {
+        referencia: 'VIG-01',
+        ciudad: 'Vigo',
+        estado: 'concedida',
+        coste: 1500,
+        fecha_solicitud: null,
+        fecha_concesion: null,
+        vencimiento_visado: null,
+        notas: null,
+        precio_venta: null,
+        fecha_venta: null,
+      },
+    ]);
+  });
+
+  const archivo = (): HojaCruda[] => [
+    tabla('Coches', T_COCHES, [
+      /* 2 */ { 'Matrícula*': '3001 GGG', 'Licencia (referencia)': 'VEN-01', 'Trabajando (sí/no)': 'sí' },
+      /* 3 */ { 'Matrícula*': '3002 GGG', 'Licencia (referencia)': 'BIO-09' },
+      /* 4 */ { 'Matrícula*': '3003 GGG', 'Licencia (referencia)': 'VEN-05' },
+    ]),
+    tabla('Licencias', T_LICENCIAS, [
+      /* 2 */ {
+        'Referencia*': 'VEN-01',
+        'Ciudad*': 'Vigo',
+        [ESTADO]: 'vendida',
+        Coste: 60000,
+        'Precio de venta': '80.000,50',
+        'Fecha de venta': '15/11/2026',
+      },
+      /* 3 */ { 'Referencia*': 'VEN-02', 'Ciudad*': 'Vigo', [ESTADO]: 'Vendida' },
+      /* 4 */ { 'Referencia*': 'VEN-03', 'Ciudad*': 'Vigo', 'Precio de venta': 70000 },
+      /* 5 */ { 'Referencia*': 'VEN-04', 'Ciudad*': 'Vigo', [ESTADO]: 'concedida', 'Precio de venta': 5, 'Fecha de venta': utc(2026, 1, 2) },
+      /* 6 */ { 'Referencia*': 'VEN-05', 'Ciudad*': 'Vigo', [ESTADO]: 'vendida', 'Precio de venta': 'mucho' },
+      /* 7 */ { 'Referencia*': 'VEN-06', 'Ciudad*': 'Vigo', [ESTADO]: 'vendida', 'Precio de venta': 0, 'Fecha de venta': '31/02/2026' },
+      /* 8 */ { 'Referencia*': 'VEN-07', 'Ciudad*': 'Vigo', 'Fecha de venta': utc(2026, 12, 1), 'Precio de venta': 0 },
+    ]),
+  ];
+
+  const conVendida = (): DatosActuales => {
+    const d = datosBase();
+    d.licencias.push({ ...licencia('L9', 'BIO-09', 'Bilbao', 'vendida'), precio_venta: 50000, fecha_venta: '2026-10-01' });
+    return d;
+  };
+
+  it('planifica: vendida con su precio; sin precio es un error; lo que sobra se ignora con aviso', () => {
+    const plan = prepararImportacion(archivo(), conVendida());
+    const datosDe = (ref: string) => plan.licencias.find((l) => l.datos.referencia === ref)?.datos;
+
+    expect(datosDe('VEN-01')).toMatchObject({ estado: 'vendida', coste: 60000, precio_venta: 80000.5, fecha_venta: '2026-11-15' });
+    // estado vacío con datos de venta = vendida; sin fecha se avisa (se pondrá la de hoy)
+    expect(datosDe('VEN-03')).toMatchObject({ estado: 'vendida', precio_venta: 70000, fecha_venta: null });
+    expect(datosDe('VEN-07')).toMatchObject({ estado: 'vendida', precio_venta: 0, fecha_venta: '2026-12-01' });
+    // concedida con datos de venta: se importa como concedida, sin ellos
+    expect(datosDe('VEN-04')).toMatchObject({ estado: 'concedida', precio_venta: null, fecha_venta: null });
+    expect(plan.licencias.map((l) => l.datos.referencia)).toEqual(['VEN-01', 'VEN-03', 'VEN-04', 'VEN-07']);
+
+    expect(de(plan.errores, 'Licencias', 3)).toEqual(['Precio de venta: una licencia vendida necesita su precio de venta.']);
+    expect(de(plan.errores, 'Licencias', 6)).toEqual([
+      'Precio de venta: no se entiende el importe «mucho» (escribe solo el número, por ejemplo 1250,50).',
+    ]);
+    expect(de(plan.errores, 'Licencias', 7)).toEqual(['Fecha de venta: no se entiende la fecha «31/02/2026» (usa dd/mm/aaaa).']);
+    expect(plan.errores).toHaveLength(3);
+
+    expect(de(plan.avisos, 'Licencias', 4)).toEqual(['La licencia VEN-03 está vendida pero no tiene fecha de venta: se pone la de hoy.']);
+    expect(de(plan.avisos, 'Licencias', 5)).toEqual([
+      'La licencia VEN-04 tiene precio o fecha de venta pero su estado es «concedida»: esos datos de venta se ignoran.',
+    ]);
+    expect(de(plan.avisos, 'Licencias', 2)).toEqual([]);
+  });
+
+  it('un coche no puede llevar una licencia vendida: se importa sin licencia y sin trabajar', () => {
+    const plan = prepararImportacion(archivo(), conVendida());
+    // vendida que viene en el archivo
+    expect(de(plan.avisos, 'Coches', 2)).toEqual([
+      'La licencia VEN-01 está vendida: el coche se importa sin licencia.',
+      'Trabajando = sí, pero el coche se queda sin licencia: el coche se importa como no trabajando.',
+    ]);
+    // vendida que ya estaba en la aplicación
+    expect(de(plan.avisos, 'Coches', 3)).toEqual(['La licencia BIO-09 está vendida: el coche se importa sin licencia.']);
+    // vendida con errores: no se importa, así que el coche tampoco la lleva
+    expect(de(plan.avisos, 'Coches', 4)).toEqual([
+      'La licencia VEN-05 tiene errores en la hoja Licencias y no se importa: el coche se importa sin licencia.',
+    ]);
+    expect(plan.coches.map((c) => [c.datos.matricula, c.licencia, c.trabajando])).toEqual([
+      ['3001 GGG', null, false],
+      ['3002 GGG', null, false],
+      ['3003 GGG', null, false],
+    ]);
+  });
+
+  it('al ejecutar, las vendidas entran vendidas, con su precio, y los coches sin licencia', async () => {
+    const { be } = await semilla();
+    await be.actualizarLicencia('lic-BIO-09', { estado: 'vendida', precio_venta: 50000 });
+    const antes = await be.loadAll();
+    const plan = prepararImportacion(archivo(), antes);
+    const r = await ejecutarImportacion(plan, accionesDe(be));
+    expect(r).toMatchObject({ licencias: 4, coches: 3, fallos: [], interrumpida: false });
+
+    const despues = await be.loadAll();
+    const porRef = (ref: string) => despues.licencias.find((l) => l.referencia === ref);
+    expect(porRef('VEN-01')).toMatchObject({ estado: 'vendida', coste: 60000, precio_venta: 80000.5, fecha_venta: '2026-11-15' });
+    expect(porRef('VEN-03')).toMatchObject({ estado: 'vendida', precio_venta: 70000 });
+    expect(porRef('VEN-03')?.fecha_venta).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(porRef('VEN-04')).toMatchObject({ estado: 'concedida', precio_venta: null, fecha_venta: null });
+    expect(porRef('VEN-02')).toBeUndefined();
+    for (const m of ['3001 GGG', '3002 GGG', '3003 GGG']) {
+      expect(despues.coches.find((c) => c.matricula === m)).toMatchObject({ licencia_id: null, trabajando: false });
+    }
+    for (const l of antes.licencias) expect(despues.licencias.find((x) => x.id === l.id)).toEqual(l);
+  });
+
+  it('ida y vuelta con ventas e ingresos: exportar e importar en vacío recrea las vendidas', async () => {
+    const { be } = await semilla();
+    await be.asignarLicencia('coche-1001BBB', 'lic-BIO-01');
+    await be.setTrabajando('coche-1001BBB', true);
+    await be.actualizarLicencia('lic-BIO-01', { coste: 60000 });
+    // vender BIO-01 deja su coche sin licencia
+    await be.actualizarLicencia('lic-BIO-01', { estado: 'vendida', precio_venta: 80000, fecha_venta: '2026-11-15' });
+    await be.actualizarLicencia('lic-BIO-02', { estado: 'vendida', precio_venta: 0 });
+    await be.guardarIngreso('coche-1001BBB', '2026-11-01', 3200);
+    const origen = await be.loadAll();
+
+    const hojas = hojasExportacion(origen).map(hojaExcelACruda);
+    // sobre la misma aplicación: todo existe ya y la hoja Ingresos no molesta
+    const igual = prepararImportacion(hojas, origen);
+    expect(planVacio(igual)).toBe(true);
+    expect(igual.errores).toEqual([]);
+    expect(igual.avisos).toEqual([]);
+    expect(igual.generales).toEqual([]);
+
+    const plan = prepararImportacion(hojas, { empresas: [], conductores: [], licencias: [], coches: [] });
+    expect(plan.errores).toEqual([]);
+    expect(plan.avisos).toEqual([]);
+    expect(plan.generales).toEqual([]);
+    expect(plan.licencias).toHaveLength(origen.licencias.length);
+    expect(plan.coches).toHaveLength(origen.coches.length);
+    const vendidas = plan.licencias.filter((l) => l.datos.estado === 'vendida').map((l) => l.datos);
+    expect(vendidas).toEqual([
+      expect.objectContaining({ referencia: 'BIO-01', coste: 60000, precio_venta: 80000, fecha_venta: '2026-11-15' }),
+      expect.objectContaining({ referencia: 'BIO-02', coste: null, precio_venta: 0, fecha_venta: origen.licencias.find((l) => l.referencia === 'BIO-02')?.fecha_venta }),
+    ]);
+    expect(plan.licencias.filter((l) => l.datos.estado !== 'vendida').every((l) => l.datos.precio_venta === null && l.datos.fecha_venta === null)).toBe(true);
+    expect(plan.coches.find((c) => c.datos.matricula === '1001 BBB')).toMatchObject({ licencia: null, trabajando: false });
   });
 });

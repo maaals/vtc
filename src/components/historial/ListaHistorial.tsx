@@ -6,13 +6,18 @@ import type { HistorialEntrada } from '../../lib/types';
 import '../inversion/inversion.css';
 
 export function ListaHistorial({ entradas, alNavegar }: { entradas: HistorialEntrada[]; alNavegar?: () => void }) {
-  const { cochePorId, licenciaPorId } = useStore();
+  const { cochePorId, licenciaPorId, ingresos } = useStore();
 
   /** Ficha a la que lleva la entrada, si el coche o la licencia siguen existiendo. */
   const rutaDe = (h: HistorialEntrada): string | null => {
     if (!h.registro_id) return null;
     if (h.tabla === 'coches' && cochePorId(h.registro_id)) return `/coches/${h.registro_id}`;
     if (h.tabla === 'licencias' && licenciaPorId(h.registro_id)) return `/licencias/${h.registro_id}`;
+    if (h.tabla === 'ingresos') {
+      // un apunte de ingresos lleva a la ficha de su coche (si el apunte y el coche siguen ahí)
+      const cocheId = ingresos.find((i) => i.id === h.registro_id)?.coche_id;
+      if (cocheId && cochePorId(cocheId)) return `/coches/${cocheId}`;
+    }
     return null;
   };
 

@@ -1,7 +1,9 @@
 // Backend del MODO DEMO: todo en memoria + localStorage, con las mismas reglas
 // y las mismas frases de historial que los triggers de supabase/schema.sql.
 import { ErrorApp, type Backend, type FiltroHistorial } from './api';
-import { hoyISO, normalizarMatricula } from './formato';
+import { formatEuros, hoyISO, normalizarMatricula } from './formato';
+import { INGRESO_NEGATIVO, nombreMes, normalizarMes } from './ingresos';
+import { IMPORTE_MAL_ESCRITO } from './reglas';
 import { datosSemilla, USUARIOS_DEMO } from './semilla';
 import type {
   Coche,
@@ -15,6 +17,7 @@ import type {
   EmpresaCambios,
   EmpresaInput,
   HistorialEntrada,
+  Ingreso,
   Licencia,
   LicenciaCambios,
   LicenciaInput,
@@ -72,6 +75,10 @@ const ETIQUETAS: Record<string, string> = {
   vencimiento_visado: 'visado',
   nombre: 'nombre',
   telefono: 'teléfono',
+  precio_venta: 'precio de venta',
+  fecha_venta: 'fecha de venta',
+  importe: 'importe',
+  mes: 'mes',
 };
 
 type Cambios = Record<string, { antes: unknown; despues: unknown }>;
@@ -134,6 +141,13 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
         if (Array.isArray(e.coches) && Array.isArray(e.licencias) && Array.isArray(e.empresas)) {
           return {
             ...e,
+            // datos guardados por una versión anterior: sin ventas ni ingresos
+            licencias: e.licencias.map((l) => ({
+              ...l,
+              precio_venta: l.precio_venta ?? null,
+              fecha_venta: l.fecha_venta ?? null,
+            })),
+            ingresos: Array.isArray(e.ingresos) ? e.ingresos : [],
             conductores: e.conductores ?? [],
             perfiles: e.perfiles ?? USUARIOS_DEMO.map((u) => ({ ...u })),
             historial: e.historial ?? [],
@@ -235,6 +249,10 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
     } else {
       licenciaNueva = estado.licencias.find((l) => l.id === nuevo.licencia_id);
       if (!licenciaNueva) throw new ErrorApp('La licencia no existe (puede que otro socio la haya borrado).');
+      // Regla 6: una licencia vendida no se puede asignar a un coche
+      if (licenciaNueva.estado === 'vendida' && (nuevo.trabajando || !viejo || viejo.licencia_id !== nuevo.licencia_id)) {
+        throw new ErrorApp(`La licencia ${licenciaNueva.referencia} está vendida: no se puede asignar a un coche.`);
+      }
       if (nuevo.trabajando && licenciaNueva.estado !== 'concedida') {
         if (viejo && viejo.trabajando && viejo.licencia_id !== nuevo.licencia_id) {
           nuevo.trabajando = false;
@@ -257,6 +275,10 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
       cambios = diff(viejo, nuevo);
       const i = estado.coches.findIndex((c) => c.id === nuevo.id);
       estado.coches[i] = nuevo;
+      // si se corrige la matrícula, sus apuntes de ingresos la siguen (sin historial)
+      if (cambios.matricula) {
+        for (const ing of estado.ingresos) if (ing.coche_id === nuevo.id) ing.matricula = nuevo.matricula;
+      }
     }
     if (vacio(cambios)) return nuevo;
 
@@ -341,6 +363,12 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
     if (c.fecha_concesion !== undefined) r.fecha_concesion = c.fecha_concesion || null;
     if (c.vencimiento_visado !== undefined) r.vencimiento_visado = c.vencimiento_visado || null;
     if (c.notas !== undefined) r.notas = txt(c.notas);
+    if (c.precio_venta !== undefined) {
+      // NaN (importe mal escrito) no es "sin precio": se rechaza
+      if (c.precio_venta !== null && !Number.isFinite(c.precio_venta)) throw new ErrorApp(IMPORTE_MAL_ESCRITO);
+      r.precio_venta = num(c.precio_venta);
+    }
+    if (c.fecha_venta !== undefined) r.fecha_venta = c.fecha_venta || null;
     return r;
   }
 
@@ -350,9 +378,29 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
     nueva.ciudad = (nueva.ciudad ?? '').trim();
     if (!nueva.referencia) throw new ErrorApp('La referencia de la licencia es obligatoria.');
     if (!nueva.ciudad) throw new ErrorApp('La ciudad de la licencia es obligatoria.');
-    if (nueva.estado !== 'pedida' && nueva.estado !== 'concedida') {
-      throw new ErrorApp('El estado de la licencia debe ser pedida o concedida.');
+    if (nueva.estado !== 'pedida' && nueva.estado !== 'concedida' && nueva.estado !== 'vendida') {
+      throw new ErrorApp('El estado de la licencia debe ser pedida, concedida o vendida.');
     }
+
+    // venta (reglas 5 y 7)
+    if (vieja && nueva.estado === 'vendida' && vieja.estado === 'pedida') {
+      throw new ErrorApp('Solo se puede vender una licencia concedida.');
+    }
+    if (vieja && vieja.estado === 'vendida' && nueva.estado === 'pedida') {
+      throw new ErrorApp('Para anular la venta, la licencia tiene que volver a «concedida».');
+    }
+    if (nueva.estado === 'vendida') {
+      if (nueva.precio_venta === null || nueva.precio_venta === undefined) {
+        throw new ErrorApp('Para vender la licencia hay que indicar el precio de venta.');
+      }
+      if (nueva.precio_venta < 0) throw new ErrorApp('El precio de venta no puede ser negativo.');
+      if (!nueva.fecha_venta) nueva.fecha_venta = hoyISO();
+    } else {
+      // una licencia que no está vendida no tiene datos de venta
+      nueva.precio_venta = null;
+      nueva.fecha_venta = null;
+    }
+
     if (estado.licencias.some((l) => l.id !== nueva.id && l.referencia === nueva.referencia)) {
       throw new ErrorApp(`Ya existe la licencia ${nueva.referencia}.`);
     }
@@ -373,7 +421,22 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
     if (vacio(cambios)) return nueva;
 
     if (cambios.estado) {
-      if (nueva.estado === 'concedida') {
+      const venta = {
+        estado: cambios.estado,
+        precio_venta: cambios.precio_venta ?? null,
+        fecha_venta: cambios.fecha_venta ?? null,
+      };
+      if (nueva.estado === 'vendida') {
+        historial(
+          'licencias',
+          nueva.id,
+          'vendida',
+          `vendió la licencia ${nueva.referencia} por ${formatEuros(nueva.precio_venta)}`,
+          venta,
+        );
+      } else if (vieja.estado === 'vendida') {
+        historial('licencias', nueva.id, 'venta_anulada', `anuló la venta de la licencia ${nueva.referencia}`, venta);
+      } else if (nueva.estado === 'concedida') {
         historial('licencias', nueva.id, 'concedida', `marcó como concedida la licencia ${nueva.referencia}`, {
           estado: cambios.estado,
         });
@@ -387,6 +450,10 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
     if (cambios.estado && nueva.estado === 'concedida' && !vieja.fecha_concesion) {
       resto = sin(resto, 'fecha_concesion');
     }
+    // el precio y la fecha de una venta (o de su anulación) ya van en su propia frase
+    if (cambios.estado && (nueva.estado === 'vendida' || vieja.estado === 'vendida')) {
+      resto = sin(resto, 'precio_venta', 'fecha_venta');
+    }
     if (!vacio(resto)) {
       historial('licencias', nueva.id, 'editar', `editó la licencia ${nueva.referencia} (${etiquetas(resto)})`, resto);
     }
@@ -395,6 +462,11 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
     if (vieja.estado === 'concedida' && nueva.estado === 'pedida') {
       const c = estado.coches.find((x) => x.licencia_id === nueva.id && x.trabajando);
       if (c) cambiarCoche(c.id, { trabajando: false });
+    }
+    // Regla 5: se vende => su coche se queda sin licencia (y, por la regla 3, deja de trabajar)
+    if (nueva.estado === 'vendida' && vieja.estado !== 'vendida') {
+      const c = estado.coches.find((x) => x.licencia_id === nueva.id);
+      if (c) cambiarCoche(c.id, { licencia_id: null });
     }
     return nueva;
   }
@@ -412,8 +484,18 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
       vencimiento_visado: null,
       notas: null,
       creado_en: new Date().toISOString(),
+      precio_venta: null,
+      fecha_venta: null,
     };
     return guardarLicencia({ ...base, ...limpiarLicencia(input) }, null);
+  }
+
+  // ----------------------------------------------------------- ingresos
+
+  /** Equivale al borrado + vtc_ingresos_historial. */
+  function quitarIngreso(i: Ingreso): void {
+    estado.ingresos = estado.ingresos.filter((x) => x.id !== i.id);
+    historial('ingresos', i.id, 'borrar', `borró los ingresos del ${i.matricula} de ${nombreMes(i.mes)}`, { ...i });
   }
 
   // ------------------------------------------------------------ backend
@@ -473,6 +555,7 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
         conductores: estado.conductores,
         licencias: estado.licencias,
         coches: estado.coches,
+        ingresos: [...estado.ingresos].sort((a, b) => b.mes.localeCompare(a.mes) || a.matricula.localeCompare(b.matricula)),
         perfiles: estado.perfiles,
         historial: estado.historial.slice(0, 300),
       });
@@ -696,7 +779,75 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
         const c = estado.coches.find((x) => x.id === id);
         if (!c) return;
         estado.coches = estado.coches.filter((x) => x.id !== id);
+        // equivale al ON DELETE SET NULL: sus ingresos se conservan, con la matrícula que tenían
+        for (const ing of estado.ingresos) if (ing.coche_id === id) ing.coche_id = null;
         historial('coches', id, 'borrar', `borró el coche ${c.matricula}`, { ...c });
+      });
+    },
+
+    // ---- ingresos
+    guardarIngreso(cocheId: string, mes: string, importe: number | null, notas?: string | null) {
+      return transaccion(() => {
+        exigirSesion();
+        const m = normalizarMes(mes);
+        if (!m) throw new ErrorApp('Indica el mes de los ingresos.');
+        const existente = estado.ingresos.find((x) => x.coche_id === cocheId && x.mes === m);
+        if (importe === null || importe === undefined) {
+          if (existente) quitarIngreso(existente);
+          return null;
+        }
+        if (!Number.isFinite(importe)) throw new ErrorApp(IMPORTE_MAL_ESCRITO);
+        if (importe < 0) throw new ErrorApp(INGRESO_NEGATIVO);
+        const c = coche(cocheId);
+        const redondeado = Math.round(importe * 100) / 100;
+        if (!existente) {
+          const nuevo: Ingreso = {
+            id: nuevoId(),
+            coche_id: c.id,
+            matricula: c.matricula,
+            mes: m,
+            importe: redondeado,
+            notas: txt(notas),
+            creado_en: new Date().toISOString(),
+          };
+          estado.ingresos.push(nuevo);
+          historial(
+            'ingresos',
+            nuevo.id,
+            'crear',
+            `apuntó ${formatEuros(nuevo.importe)} de ingresos del ${nuevo.matricula} en ${nombreMes(m)}`,
+            null,
+          );
+          return nuevo;
+        }
+        const nuevo: Ingreso = {
+          ...existente,
+          matricula: c.matricula,
+          importe: redondeado,
+          notas: notas === undefined ? existente.notas : txt(notas),
+        };
+        const cambios = sin(diff(existente, nuevo), 'coche_id', 'matricula', 'creado_en');
+        estado.ingresos[estado.ingresos.findIndex((x) => x.id === existente.id)] = nuevo;
+        if (!vacio(cambios)) {
+          historial(
+            'ingresos',
+            nuevo.id,
+            'editar',
+            cambios.importe
+              ? `cambió a ${formatEuros(nuevo.importe)} los ingresos del ${nuevo.matricula} de ${nombreMes(m)}`
+              : `editó los ingresos del ${nuevo.matricula} de ${nombreMes(m)} (${etiquetas(cambios)})`,
+            cambios,
+          );
+        }
+        return nuevo;
+      });
+    },
+
+    borrarIngreso(id: string) {
+      return transaccion(() => {
+        exigirSesion();
+        const i = estado.ingresos.find((x) => x.id === id);
+        if (i) quitarIngreso(i);
       });
     },
 
@@ -709,7 +860,10 @@ export function crearBackendDemo(almacen: Almacen = almacenPorDefecto()): Backen
           if (c.licencia_id) cambiarCoche(cocheId, { licencia_id: null });
           return;
         }
-        licencia(licenciaId);
+        const l = licencia(licenciaId);
+        if (l.estado === 'vendida') {
+          throw new ErrorApp(`La licencia ${l.referencia} está vendida: no se puede asignar a un coche.`);
+        }
         const otro = estado.coches.find((x) => x.licencia_id === licenciaId && x.id !== cocheId);
         if (otro) cambiarCoche(otro.id, { licencia_id: null });
         if (c.licencia_id !== licenciaId) cambiarCoche(cocheId, { licencia_id: licenciaId });

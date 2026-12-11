@@ -4,7 +4,7 @@ import { coordenadasDe } from './lugares';
 import { ciudadesMapa, cochesDeCiudad } from './mapa';
 import type { Coche, Licencia } from './types';
 
-const licencia = (id: string, ciudad: string, estado: 'pedida' | 'concedida', extra: Partial<Licencia> = {}): Licencia => ({
+const licencia = (id: string, ciudad: string, estado: Licencia['estado'], extra: Partial<Licencia> = {}): Licencia => ({
   id,
   referencia: id.toUpperCase(),
   ciudad,
@@ -16,6 +16,8 @@ const licencia = (id: string, ciudad: string, estado: 'pedida' | 'concedida', ex
   vencimiento_visado: null,
   notas: null,
   creado_en: null,
+  precio_venta: null,
+  fecha_venta: null,
   ...extra,
 });
 
@@ -146,5 +148,49 @@ describe('calcularAlertas', () => {
     expect(textoPlazo(0)).toBe('Vence hoy');
     expect(textoPlazo(1)).toBe('Vence mañana');
     expect(textoPlazo(20)).toBe('Faltan 20 días');
+  });
+});
+
+describe('licencias vendidas en el mapa y en las alertas', () => {
+  const vendida = (id: string, ciudad: string, extra: Partial<Licencia> = {}) =>
+    licencia(id, ciudad, 'vendida', { precio_venta: 80000, fecha_venta: '2026-11-15', ...extra });
+  const licencias = [
+    licencia('bio-1', 'Bilbao', 'concedida'),
+    licencia('bio-2', 'Bilbao', 'pedida'),
+    vendida('bio-3', 'Bilbao'),
+    vendida('tol-1', 'Toledo'),
+    vendida('tol-2', 'Toledo'),
+  ];
+  const coches = [coche('c1', '1111 BBB', { licencia_id: 'bio-1', trabajando: true })];
+  const ciudades = ciudadesMapa(licencias, coches);
+
+  it('las vendidas no cuentan en su ciudad', () => {
+    const bilbao = ciudades.find((c) => c.ciudad === 'Bilbao')!;
+    expect(bilbao.totalLicencias).toBe(2);
+    expect(bilbao.concedidas).toBe(1);
+    expect(bilbao.pedidas).toBe(1);
+    expect(bilbao.licenciasSinCoche.map((l) => l.id)).toEqual(['bio-2']);
+    expect(bilbao.trabajando.map((c) => c.matricula)).toEqual(['1111 BBB']);
+  });
+
+  it('una ciudad en la que solo quedan vendidas desaparece del mapa y de la lista', () => {
+    expect(ciudades.map((c) => c.ciudad)).toEqual(['Bilbao']);
+    expect(ciudadesMapa([vendida('tol-1', 'Toledo')], [])).toEqual([]);
+  });
+
+  it('es lo mismo que si las vendidas no existieran', () => {
+    expect(ciudades).toEqual(ciudadesMapa(licencias.filter((l) => l.estado !== 'vendida'), coches));
+  });
+
+  it('el visado de una licencia vendida no genera alertas', () => {
+    const hoy = new Date(2026, 11, 11);
+    const conVisado = [
+      licencia('bio-1', 'Bilbao', 'concedida', { vencimiento_visado: '2026-12-31' }),
+      vendida('bio-3', 'Bilbao', { vencimiento_visado: '2026-12-01' }),
+      vendida('tol-1', 'Toledo', { vencimiento_visado: '2026-12-20' }),
+    ];
+    const alertas = calcularAlertas([], conVisado, hoy);
+    expect(alertas.map((a) => [a.tipo, a.titulo])).toEqual([['Visado', 'BIO-1']]);
+    expect(resumenAlertas(alertas)).toEqual({ total: 1, vencidas: 0, proximas: 1 });
   });
 });

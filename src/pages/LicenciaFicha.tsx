@@ -1,5 +1,5 @@
-// Ficha de una licencia: estado y progreso, coche asignado, datos, historial,
-// edición y borrado.
+// Ficha de una licencia: estado y progreso, coche asignado, venta, datos,
+// historial, edición y borrado.
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -11,18 +11,19 @@ import {
   IconChevronDerecha,
   IconCoche,
   IconEditar,
+  IconEuro,
   IconInfo,
   IconLicencia,
   Switch,
   useToast,
 } from '../components/ui';
 import { useTitulo } from '../components/layout/contexto';
-import { useAccionesLicencia } from '../components/licencias/acciones';
+import { Beneficio, useAccionesLicencia } from '../components/licencias/acciones';
 import { FormularioLicencia } from '../components/licencias/FormularioLicencia';
 import { Progreso } from '../components/licencias/Progreso';
 import '../components/licencias/licencias.css';
 import { formatEuros, formatFecha, formatFechaHora, textoOVacio } from '../lib/formato';
-import { estadoLicencia, fraseHistorial } from '../lib/reglas';
+import { beneficioVenta, estadoLicencia, fraseHistorial } from '../lib/reglas';
 import { useLicencia, useStore } from '../lib/store';
 
 const MAX_HISTORIAL = 8;
@@ -61,6 +62,8 @@ export default function LicenciaFicha() {
   const coche = cocheDeLicencia(licencia.id);
   const estado = estadoLicencia(licencia, coches);
   const pedida = licencia.estado === 'pedida';
+  const vendida = licencia.estado === 'vendida';
+  const beneficio = vendida ? beneficioVenta(licencia.precio_venta, licencia.coste) : null;
   const historial = historialDe('licencias', licencia.id);
   const historialVisible = todoHistorial ? historial : historial.slice(0, MAX_HISTORIAL);
 
@@ -90,7 +93,43 @@ export default function LicenciaFicha() {
           </div>
           <Badge>{estado}</Badge>
         </div>
-        <Progreso estado={estado} />
+        {vendida ? (
+          <>
+            <dl className="lic-venta" aria-label="Venta de la licencia">
+              <div>
+                <dt>Compra</dt>
+                <dd>{formatEuros(licencia.coste)}</dd>
+              </div>
+              <div>
+                <dt>Venta · {formatFecha(licencia.fecha_venta)}</dt>
+                <dd>{formatEuros(licencia.precio_venta)}</dd>
+              </div>
+              <div className="lic-venta-ancho">
+                <dt>Beneficio</dt>
+                <dd>
+                  {beneficio !== null ? (
+                    <Beneficio valor={beneficio} etiqueta={false} />
+                  ) : (
+                    <span className="texto-3">No se puede calcular: falta el coste de adquisición</span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            <p className="texto-s texto-2">
+              Esta licencia ya no es vuestra: no cuenta en Inicio ni en el mapa y no se puede asignar a ningún coche.
+            </p>
+            <div className="lic-ficha-botones">
+              <Boton variante="secundario" onClick={() => setEditando(true)}>
+                Corregir venta
+              </Boton>
+              <Boton variante="peligro-suave" onClick={() => acciones.anularVenta(licencia)}>
+                Anular venta
+              </Boton>
+            </div>
+          </>
+        ) : (
+          <Progreso estado={estado} />
+        )}
         {pedida ? (
           <>
             {coche ? (
@@ -106,6 +145,7 @@ export default function LicenciaFicha() {
         ) : null}
       </section>
 
+      {vendida ? null : (
       <section className="pila-s" aria-labelledby="lic-titulo-coche">
         <h2 className="seccion-titulo" id="lic-titulo-coche">
           Coche asignado
@@ -156,6 +196,23 @@ export default function LicenciaFicha() {
           )}
         </div>
       </section>
+      )}
+
+      {licencia.estado === 'concedida' ? (
+        <section className="pila-s" aria-labelledby="lic-titulo-venta">
+          <h2 className="seccion-titulo" id="lic-titulo-venta">
+            Venta
+          </h2>
+          <div className="tarjeta pila">
+            <p className="texto-2">
+              Si vendéis esta licencia, apuntad aquí el precio: el beneficio se suma en «Inversión y beneficio».
+            </p>
+            <Boton variante="secundario" bloque icono={<IconEuro size={18} />} onClick={() => acciones.vender(licencia)}>
+              Vender licencia
+            </Boton>
+          </div>
+        </section>
+      ) : null}
 
       <section className="pila-s" aria-labelledby="lic-titulo-datos">
         <div className="linea-entre">
@@ -182,12 +239,24 @@ export default function LicenciaFicha() {
             </div>
             <div className="dato">
               <dt>Estado</dt>
-              <dd>{pedida ? 'Pedida' : 'Concedida'}</dd>
+              <dd>{pedida ? 'Pedida' : vendida ? 'Vendida' : 'Concedida'}</dd>
             </div>
             <div className="dato">
-              <dt>Coste</dt>
+              <dt>Coste de adquisición</dt>
               <dd>{formatEuros(licencia.coste)}</dd>
             </div>
+            {vendida ? (
+              <>
+                <div className="dato">
+                  <dt>Precio de venta</dt>
+                  <dd>{formatEuros(licencia.precio_venta)}</dd>
+                </div>
+                <div className="dato">
+                  <dt>Fecha de venta</dt>
+                  <dd>{formatFecha(licencia.fecha_venta)}</dd>
+                </div>
+              </>
+            ) : null}
             <div className="dato">
               <dt>Fecha de solicitud</dt>
               <dd>{formatFecha(licencia.fecha_solicitud)}</dd>

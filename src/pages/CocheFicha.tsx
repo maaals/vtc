@@ -1,4 +1,4 @@
-// Ficha de un coche: datos, acciones rápidas, edición y borrado.
+// Ficha de un coche: datos, acciones rápidas, ingresos, edición y borrado.
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -18,6 +18,8 @@ import { estadoCoche, fraseHistorial, puedeTrabajar, SIN_ASIGNAR } from '../lib/
 import { diasHasta, formatEuros, formatFecha, formatFechaHora, textoOVacio } from '../lib/formato';
 import { etiquetasCoste, FormularioCoche } from '../components/coches/FormularioCoche';
 import { InterruptorTrabajando } from '../components/coches/InterruptorTrabajando';
+import { IngresosCoche } from '../components/ingresos/IngresosCoche';
+import { ingresosDeCoche, totalIngresos } from '../lib/ingresos';
 import { Matricula } from '../components/coches/Matricula';
 import { SelectorLicencia } from '../components/coches/SelectorLicencia';
 import { motivoCortoNoTrabaja, useAccionesCoche } from '../components/coches/acciones';
@@ -53,7 +55,7 @@ function Vencimiento({ iso }: { iso: string | null }) {
 export default function CocheFicha() {
   const { id } = useParams();
   const coche = useCoche(id);
-  const { licencias, licenciaDeCoche, nombreEmpresa, conductorPorId, historialDe, borrarCoche } = useStore();
+  const { licencias, ingresos, licenciaDeCoche, nombreEmpresa, conductorPorId, historialDe, borrarCoche } = useStore();
   const { cambiarTrabajando, asignar } = useAccionesCoche();
   const toast = useToast();
   const navigate = useNavigate();
@@ -92,6 +94,12 @@ export default function CocheFicha() {
   const etiquetas = etiquetasCoste(coche.tipo_coste);
   const historial = historialDe('coches', coche.id);
   const historialVisible = todoElHistorial ? historial : historial.slice(0, HISTORIAL_VISIBLE);
+  // al borrar el coche, sus ingresos apuntados no se borran: siguen contando en el balance
+  const ingresosDelCoche = ingresosDeCoche(ingresos, coche.id);
+  const avisoIngresos =
+    ingresosDelCoche.length > 0
+      ? ` Sus ingresos apuntados (${formatEuros(totalIngresos(ingresosDelCoche))}) se conservan y siguen contando en «Inversión y beneficio».`
+      : '';
 
   const borrar = async () => {
     setBorrando(true);
@@ -202,6 +210,8 @@ export default function CocheFicha() {
         </Boton>
       </div>
 
+      <IngresosCoche coche={coche} />
+
       {historial.length > 0 ? (
         <section className="pila-s" aria-label="Historial del coche">
           <h2 className="seccion-titulo">Historial</h2>
@@ -247,8 +257,8 @@ export default function CocheFicha() {
         titulo={`¿Borrar el coche ${coche.matricula}?`}
         mensaje={
           licencia
-            ? `Se borrará el coche y la licencia ${licencia.referencia} (${licencia.ciudad}) quedará libre. No se puede deshacer.`
-            : 'Se borrará el coche con todos sus datos. No se puede deshacer.'
+            ? `Se borrará el coche y la licencia ${licencia.referencia} (${licencia.ciudad}) quedará libre. No se puede deshacer.${avisoIngresos}`
+            : `Se borrará el coche con todos sus datos. No se puede deshacer.${avisoIngresos}`
         }
         textoConfirmar="Borrar coche"
         peligro

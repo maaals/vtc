@@ -3,6 +3,7 @@ import {
   diasHasta,
   eurosParaInput,
   formatEuros,
+  formatEurosConSigno,
   formatFecha,
   hoyISO,
   matriculaValida,
@@ -27,6 +28,19 @@ describe('formatEuros', () => {
     expect(formatEuros(null)).toBe('—');
     expect(formatEuros(undefined)).toBe('—');
     expect(formatEuros(Number.NaN)).toBe('—');
+  });
+});
+
+describe('formatEurosConSigno', () => {
+  it('pone + a los positivos, deja el signo de los negativos y el cero sin signo', () => {
+    expect(plano(formatEurosConSigno(20000))).toBe('+20.000,00 €');
+    expect(plano(formatEurosConSigno(0.5))).toBe('+0,50 €');
+    expect(plano(formatEurosConSigno(-500)).replace('\u2212', '-')).toBe('-500,00 €');
+    expect(plano(formatEurosConSigno(0))).toBe('0,00 €');
+  });
+  it('vacío -> raya', () => {
+    expect(formatEurosConSigno(null)).toBe('—');
+    expect(formatEurosConSigno(undefined)).toBe('—');
   });
 });
 

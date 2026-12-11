@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { Boton, EmptyState, FilterChips, IconCoche, SearchInput } from '../components/ui';
 import { useAbrirAlta } from '../components/layout/contexto';
 import { useStore } from '../lib/store';
-import { ciudades, estadoCoche, ordenCoches, puedeTrabajar, SIN_ASIGNAR } from '../lib/reglas';
+import { ciudades, estadoCoche, licenciasEnCartera, ordenCoches, puedeTrabajar, SIN_ASIGNAR } from '../lib/reglas';
 import { compararTexto, normalizarBusqueda } from '../lib/formato';
 import type { Coche, Licencia } from '../lib/types';
 import { TarjetaCoche } from '../components/coches/TarjetaCoche';
@@ -38,7 +38,8 @@ export default function Coches() {
   }, []);
 
   // opciones de los desplegables
-  const opcionesCiudad = useMemo(() => [...ciudades(licencias), SIN_ASIGNAR], [licencias]);
+  // (las licencias vendidas no tienen coche: su ciudad no hace falta aquí)
+  const opcionesCiudad = useMemo(() => [...ciudades(licenciasEnCartera(licencias)), SIN_ASIGNAR], [licencias]);
   const opcionesEmpresa = useMemo(() => [...empresas].sort((a, b) => compararTexto(a.nombre, b.nombre)), [empresas]);
   const haySinEmpresa = coches.some((c) => !c.empresa_id);
 

@@ -1,6 +1,6 @@
 // Tipos de datos compartidos por toda la aplicación (reflejan supabase/schema.sql).
 
-export type EstadoLicencia = 'pedida' | 'concedida';
+export type EstadoLicencia = 'pedida' | 'concedida' | 'vendida';
 export type TipoCoste = 'compra' | 'renting';
 
 export interface Empresa {
@@ -27,6 +27,9 @@ export interface Licencia {
   vencimiento_visado: string | null;
   notas: string | null;
   creado_en: string | null;
+  /** Solo en licencias vendidas: por cuánto y cuándo (ISO). En las demás, null. */
+  precio_venta: number | null;
+  fecha_venta: string | null;
 }
 
 export interface Coche {
@@ -49,6 +52,20 @@ export interface Coche {
   creado_en: string | null;
 }
 
+/** Lo que ha ingresado un coche en un mes. */
+export interface Ingreso {
+  id: string;
+  /** null si el coche se borró después: el apunte se conserva. */
+  coche_id: string | null;
+  /** Matrícula del coche (copia, para seguir sabiendo de quién era si se borra). */
+  matricula: string;
+  /** Primer día del mes, en ISO (aaaa-mm-01). */
+  mes: string;
+  importe: number;
+  notas: string | null;
+  creado_en: string | null;
+}
+
 export interface Perfil {
   id: string;
   nombre: string;
@@ -64,9 +81,11 @@ export type AccionHistorial =
   | 'trabajando'
   | 'parado'
   | 'concedida'
-  | 'pedida';
+  | 'pedida'
+  | 'vendida'
+  | 'venta_anulada';
 
-export type TablaHistorial = 'empresas' | 'licencias' | 'coches' | 'conductores';
+export type TablaHistorial = 'empresas' | 'licencias' | 'coches' | 'conductores' | 'ingresos';
 
 export interface CambioCampo {
   antes: unknown;
@@ -93,6 +112,8 @@ export interface Datos {
   conductores: Conductor[];
   licencias: Licencia[];
   coches: Coche[];
+  /** Ingresos mensuales de los coches. */
+  ingresos: Ingreso[];
   perfiles: Perfil[];
   /** Últimas entradas, de más reciente a más antigua. */
   historial: HistorialEntrada[];
@@ -125,6 +146,10 @@ export interface LicenciaInput {
   fecha_concesion?: string | null;
   vencimiento_visado?: string | null;
   notas?: string | null;
+  /** Obligatorio (>= 0) cuando el estado es o pasa a ser 'vendida'. */
+  precio_venta?: number | null;
+  /** Si se vende sin fecha, se pone la de hoy. */
+  fecha_venta?: string | null;
 }
 
 export interface CocheInput {

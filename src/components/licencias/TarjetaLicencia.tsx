@@ -2,10 +2,10 @@
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Boton, Switch, TONO_ESTADO, colorDeTono } from '../ui';
-import { formatFecha } from '../../lib/formato';
-import type { EstadoLicenciaVisible } from '../../lib/reglas';
+import { formatEuros, formatFecha } from '../../lib/formato';
+import { beneficioVenta, type EstadoLicenciaVisible } from '../../lib/reglas';
 import type { Coche, Licencia } from '../../lib/types';
-import type { AccionesLicencia } from './acciones';
+import { Beneficio, type AccionesLicencia } from './acciones';
 import './licencias.css';
 
 export interface TarjetaLicenciaProps {
@@ -23,6 +23,36 @@ export function tonoDeEstado(estado: EstadoLicenciaVisible): string {
 
 export const TarjetaLicencia = memo(function TarjetaLicencia({ licencia, estado, coche, empresa, acciones }: TarjetaLicenciaProps) {
   const pedida = licencia.estado === 'pedida';
+  const vendida = licencia.estado === 'vendida';
+
+  // Vendida: ya no es nuestra. En vez de acciones, lo que se sacó por ella.
+  if (vendida) {
+    const beneficio = beneficioVenta(licencia.precio_venta, licencia.coste);
+    return (
+      <li className="lic-tarjeta lic-tarjeta--vendida" style={{ ['--lic-tono' as string]: tonoDeEstado(estado) }}>
+        <Link to={`/licencias/${encodeURIComponent(licencia.id)}`} className="lic-tarjeta-enlace">
+          <div className="linea-entre">
+            <span className="lic-ref">{licencia.referencia}</span>
+            <span className="lic-estados">
+              <Badge>{estado}</Badge>
+            </span>
+          </div>
+          <div className="texto-s truncar" style={{ marginTop: 2 }}>
+            {licencia.ciudad}
+            <span className="texto-2"> · {empresa ?? 'Sin empresa'}</span>
+          </div>
+          <div className="lic-meta">
+            <span>
+              Vendida por <strong className="lic-importe">{formatEuros(licencia.precio_venta)}</strong>
+            </span>
+            <span>el {formatFecha(licencia.fecha_venta)}</span>
+            {beneficio !== null ? <Beneficio valor={beneficio} /> : <span>Beneficio: sin coste de adquisición</span>}
+          </div>
+        </Link>
+      </li>
+    );
+  }
+
   return (
     <li className="lic-tarjeta" style={{ ['--lic-tono' as string]: tonoDeEstado(estado) }}>
       <Link to={`/licencias/${encodeURIComponent(licencia.id)}`} className="lic-tarjeta-enlace">
@@ -62,6 +92,11 @@ export const TarjetaLicencia = memo(function TarjetaLicencia({ licencia, estado,
             Asignar coche
           </Boton>
         )}
+        {!pedida && !coche ? (
+          <Boton variante="texto" pequeno onClick={() => acciones.vender(licencia)}>
+            Vender
+          </Boton>
+        ) : null}
         {!pedida && coche ? (
           <Switch
             checked={coche.trabajando}

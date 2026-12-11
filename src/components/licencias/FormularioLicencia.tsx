@@ -14,9 +14,10 @@ import {
   useToast,
 } from '../ui';
 import { hoyISO, textoONull } from '../../lib/formato';
-import { ciudades, hayErrores, normalizarReferencia, validarLicencia, type Errores } from '../../lib/reglas';
+import { beneficioVenta, ciudades, hayErrores, normalizarReferencia, validarLicencia, type Errores } from '../../lib/reglas';
 import { useStore } from '../../lib/store';
 import type { EstadoLicencia, Licencia, LicenciaInput } from '../../lib/types';
+import { Beneficio } from './acciones';
 import './licencias.css';
 
 interface Borrador {
@@ -29,6 +30,9 @@ interface Borrador {
   fecha_concesion: string | null;
   vencimiento_visado: string | null;
   notas: string;
+  /** Solo se usan (y se envían) si la licencia está vendida. */
+  precio_venta: number | null;
+  fecha_venta: string | null;
 }
 
 function borradorDe(l: Licencia): Borrador {
@@ -42,6 +46,8 @@ function borradorDe(l: Licencia): Borrador {
     fecha_concesion: l.fecha_concesion,
     vencimiento_visado: l.vencimiento_visado,
     notas: l.notas ?? '',
+    precio_venta: l.precio_venta,
+    fecha_venta: l.fecha_venta,
   };
 }
 
@@ -76,6 +82,9 @@ export function FormularioLicencia({ abierto, licencia, onCerrar }: FormularioLi
   }, [abierto, licencia.id]);
 
   const coche = cocheDeLicencia(licencia.id);
+  // Una licencia vendida no cambia de estado aquí (se vende y se anula la venta con
+  // sus propias acciones): el formulario solo deja corregir el precio y la fecha.
+  const vendida = licencia.estado === 'vendida';
   const listaCiudades = useMemo(() => ciudades(licencias), [licencias]);
   const vuelveAPedida = licencia.estado === 'concedida' && b.estado === 'pedida';
   const pararaCoche = vuelveAPedida && !!coche?.trabajando;
@@ -98,13 +107,15 @@ export function FormularioLicencia({ abierto, licencia, onCerrar }: FormularioLi
     referencia: normalizarReferencia(b.referencia),
     ciudad: b.ciudad.trim(),
     empresa_id: b.empresa_id || null,
-    estado: b.estado,
+    estado: vendida ? 'vendida' : b.estado,
     coste: b.coste,
     fecha_solicitud: b.fecha_solicitud,
     // concedida sin fecha: la de hoy en hora local (igual en demo y en Supabase)
-    fecha_concesion: b.estado === 'concedida' ? (b.fecha_concesion ?? hoyISO()) : null,
+    fecha_concesion: vendida ? b.fecha_concesion : b.estado === 'concedida' ? (b.fecha_concesion ?? hoyISO()) : null,
     vencimiento_visado: b.vencimiento_visado,
     notas: textoONull(b.notas),
+    // los datos de venta solo viajan si la licencia está vendida
+    ...(vendida ? { precio_venta: b.precio_venta, fecha_venta: b.fecha_venta ?? licencia.fecha_venta ?? hoyISO() } : {}),
   });
 
   const guardar = async (confirmado: boolean) => {
@@ -192,7 +203,33 @@ export function FormularioLicencia({ abierto, licencia, onCerrar }: FormularioLi
             opciones={empresas.map((e) => ({ valor: e.id, etiqueta: e.nombre }))}
           />
 
-          <Segmentos label="Estado" mostrarLabel value={b.estado} onChange={cambiarEstado} opciones={ESTADOS} />
+          {vendida ? (
+            <>
+              <div className="campos-2">
+                <EuroField
+                  label="Precio de venta"
+                  value={b.precio_venta}
+                  onChange={(v) => cambiar('precio_venta', v)}
+                  error={errores.precio_venta}
+                />
+                <DateField
+                  label="Fecha de venta"
+                  value={b.fecha_venta}
+                  onChange={(v) => cambiar('fecha_venta', v)}
+                  error={errores.fecha_venta}
+                />
+              </div>
+              <p className="texto-s texto-2">
+                Licencia vendida.{' '}
+                {beneficioVenta(b.precio_venta, b.coste) !== null ? (
+                  <Beneficio valor={beneficioVenta(b.precio_venta, b.coste)} />
+                ) : null}{' '}
+                Para que vuelva a ser vuestra, usa «Anular venta» en la ficha.
+              </p>
+            </>
+          ) : (
+            <Segmentos label="Estado" mostrarLabel value={b.estado} onChange={cambiarEstado} opciones={ESTADOS} />
+          )}
           {vuelveAPedida && coche ? (
             <p className="lic-nota" role="alert">
               <IconAviso size={18} aria-hidden="true" />
@@ -211,7 +248,7 @@ export function FormularioLicencia({ abierto, licencia, onCerrar }: FormularioLi
               onChange={(v) => cambiar('fecha_solicitud', v)}
               error={errores.fecha_solicitud}
             />
-            {b.estado === 'concedida' ? (
+            {b.estado !== 'pedida' ? (
               <DateField
                 label="Fecha de concesión"
                 value={b.fecha_concesion}
@@ -228,7 +265,12 @@ export function FormularioLicencia({ abierto, licencia, onCerrar }: FormularioLi
               onChange={(v) => cambiar('vencimiento_visado', v)}
               error={errores.vencimiento_visado}
             />
-            <EuroField label="Coste" value={b.coste} onChange={(v) => cambiar('coste', v)} error={errores.coste} />
+            <EuroField
+              label="Coste de adquisición"
+              value={b.coste}
+              onChange={(v) => cambiar('coste', v)}
+              error={errores.coste}
+            />
           </div>
 
           <TextAreaField label="Notas" opcional value={b.notas} onChange={(v) => cambiar('notas', v)} rows={3} />

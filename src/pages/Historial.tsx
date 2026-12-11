@@ -5,7 +5,7 @@ import { EmptyState, FilterChips, IconHistorial, SelectField } from '../componen
 import { compararTexto } from '../lib/formato';
 import { useStore } from '../lib/store';
 
-type Tipo = '' | 'coches' | 'licencias' | 'conductores' | 'empresas';
+type Tipo = '' | 'coches' | 'licencias' | 'ingresos' | 'conductores' | 'empresas';
 
 /** Entradas que se cargan (ver backend: últimas 300). */
 const LIMITE = 300;
@@ -59,6 +59,7 @@ export default function Historial() {
           { valor: '', etiqueta: 'Todos los cambios' },
           { valor: 'coches', etiqueta: 'Coches' },
           { valor: 'licencias', etiqueta: 'Licencias' },
+          { valor: 'ingresos', etiqueta: 'Ingresos' },
           { valor: 'conductores', etiqueta: 'Conductores' },
           { valor: 'empresas', etiqueta: 'Empresas' },
         ]}

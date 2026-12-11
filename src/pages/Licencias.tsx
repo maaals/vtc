@@ -25,7 +25,7 @@ interface Item {
 type Cuentas = Record<EstadoLicenciaVisible, number>;
 
 function contar(items: Item[]): Cuentas {
-  const c: Cuentas = { Pedida: 0, Concedida: 0, 'Con coche': 0, Trabajando: 0 };
+  const c: Cuentas = { Pedida: 0, Concedida: 0, 'Con coche': 0, Trabajando: 0, Vendida: 0 };
   for (const it of items) c[it.estado] += 1;
   return c;
 }
@@ -36,6 +36,7 @@ const ETIQUETA_FILTRO: Record<EstadoLicenciaVisible, string> = {
   Concedida: 'Concedidas',
   'Con coche': 'Con coche',
   Trabajando: 'Trabajando',
+  Vendida: 'Vendidas',
 };
 
 const PLURAL: Record<EstadoLicenciaVisible, [string, string]> = {
@@ -43,6 +44,7 @@ const PLURAL: Record<EstadoLicenciaVisible, [string, string]> = {
   Concedida: ['concedida', 'concedidas'],
   'Con coche': ['con coche', 'con coche'],
   Trabajando: ['trabajando', 'trabajando'],
+  Vendida: ['vendida', 'vendidas'],
 };
 
 function textoCuentas(c: Cuentas): string {
@@ -254,7 +256,7 @@ export default function Licencias() {
                 )}
               </div>
               <div className="lic-leyenda">
-                {ESTADOS_LICENCIA.map((e) => (
+                {ESTADOS_LICENCIA.filter((e) => e !== 'Vendida' || cuentasVisibles[e] > 0).map((e) => (
                   <span key={e}>
                     <i style={{ background: tonoDeEstado(e) }} aria-hidden="true" />
                     {e} <strong>{cuentasVisibles[e]}</strong>

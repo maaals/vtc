@@ -126,6 +126,8 @@ export function datosSemilla(): Datos {
         vencimiento_visado: null,
         notas: null,
         creado_en: CREADO,
+        precio_venta: null,
+        fecha_venta: null,
       });
     }
   }
@@ -135,6 +137,7 @@ export function datosSemilla(): Datos {
     conductores: [],
     licencias,
     coches,
+    ingresos: [],
     perfiles: USUARIOS_DEMO.map((u) => ({ ...u })),
     historial: [],
   };

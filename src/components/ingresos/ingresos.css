@@ -1,0 +1,288 @@
+/* Ingresos: sección de la ficha de un coche y pantalla "Ingresos del mes" */
+
+/* ---- Total (ficha del coche y mes) ---- */
+.ing-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  background: var(--color-verde-suave);
+  color: var(--color-verde);
+  min-width: 0;
+}
+
+.ing-total-etiqueta {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ing-total-cifra {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ing-importe {
+  color: var(--color-texto);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Lista de meses en la ficha del coche ---- */
+.ing-mes-nombre::first-letter {
+  text-transform: uppercase;
+}
+
+.ing-nota {
+  margin: 0;
+}
+
+/* ---- Selector de mes ---- */
+.ing-selector {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-1);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio);
+  background: var(--color-superficie);
+  box-shadow: var(--sombra-1);
+  min-width: 0;
+}
+
+.ing-selector-boton {
+  color: var(--color-primario);
+}
+
+.ing-selector-boton:disabled {
+  opacity: 0.3;
+}
+
+.ing-flecha-atras {
+  transform: rotate(180deg);
+}
+
+.ing-selector-mes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ing-selector-nombre {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.ing-selector-nombre::first-letter {
+  text-transform: uppercase;
+}
+
+.ing-selector-sub {
+  font-size: 0.75rem;
+  color: var(--color-texto-3);
+}
+
+.ing-selector-hoy {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-acento);
+}
+
+/* zona de toque de 44px aunque el texto sea pequeño */
+.ing-selector-hoy::after {
+  content: '';
+  position: absolute;
+  inset: -22px -16px -6px;
+}
+
+/* ---- Filas de coches ---- */
+.ing-lista {
+  overflow: visible;
+}
+
+.ing-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px;
+  align-items: center;
+  gap: 2px var(--esp-3);
+  padding: var(--esp-2) var(--esp-3) var(--esp-2) var(--esp-4);
+  border-bottom: 1px solid var(--color-borde);
+  border-left: 3px solid transparent;
+  min-width: 0;
+}
+
+.ing-lista > .ing-fila:first-child {
+  border-top-left-radius: var(--radio);
+  border-top-right-radius: var(--radio);
+}
+
+.ing-lista > .ing-fila:last-child {
+  border-bottom: 0;
+  border-bottom-left-radius: var(--radio);
+  border-bottom-right-radius: var(--radio);
+}
+
+.ing-fila--cambiada {
+  border-left-color: var(--color-acento);
+  background: var(--color-acento-suave);
+}
+
+.ing-fila--error {
+  border-left-color: var(--color-rojo);
+  background: var(--color-rojo-suave);
+}
+
+.ing-fila-coche {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--toque);
+}
+
+.ing-fila-matricula {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ing-fila-ciudad {
+  font-size: 0.8125rem;
+  color: var(--color-texto-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ing-fila-importe .campo-control {
+  min-height: var(--toque);
+  height: var(--toque);
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ing-fila-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-rojo);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Barra fija "Guardar" (siempre a la vista, encima de la barra de pestañas) ---- */
+.ing-guardar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--alto-tabbar) + var(--seguro-abajo));
+  z-index: 15;
+  background: var(--color-superficie);
+  border-top: 1px solid var(--color-borde);
+  box-shadow: 0 -4px 14px rgba(18, 40, 76, 0.08);
+}
+
+.ing-guardar-interior {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  max-width: var(--ancho-max);
+  margin: 0 auto;
+  min-height: 60px;
+  padding: var(--esp-2) calc(var(--esp-4) + var(--seguro-der)) var(--esp-2) calc(var(--esp-4) + var(--seguro-izq));
+  min-width: 0;
+}
+
+/* hueco para que la barra no tape la última fila */
+.ing-pagina {
+  padding-bottom: calc(60px + var(--esp-4));
+}
+
+.ing-guardar-texto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.ing-guardar-total {
+  font-size: 0.75rem;
+  color: var(--color-texto-2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.ing-guardar-boton {
+  flex: none;
+  min-width: 124px;
+}
+
+/* ---- Ingresos por mes (pantalla "Inversión y beneficio") ---- */
+.ing-meses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ing-meses li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--esp-2);
+  font-size: 0.8125rem;
+  min-width: 0;
+}
+
+.ing-meses-nombre {
+  color: var(--color-texto-2);
+  white-space: nowrap;
+}
+
+.ing-meses-barra {
+  height: 10px;
+  border-radius: var(--radio-pill);
+  background: var(--color-superficie-2);
+  overflow: hidden;
+}
+
+.ing-meses-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radio-pill);
+  background: var(--color-verde);
+}
+
+.ing-meses-cifra {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ing-meses-vacio .ing-meses-cifra {
+  color: var(--color-texto-3);
+  font-weight: 400;
+}

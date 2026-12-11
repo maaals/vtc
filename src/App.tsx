@@ -6,6 +6,7 @@ import CocheFicha from './pages/CocheFicha';
 import Conductores from './pages/Conductores';
 import Datos from './pages/Datos';
 import Historial from './pages/Historial';
+import IngresosMes from './pages/IngresosMes';
 import Inversion from './pages/Inversion';
 import Coches from './pages/Coches';
 import Empresas from './pages/Empresas';
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="/mas" element={<Mas />} />
             <Route path="/mas/empresas" element={<Empresas />} />
             <Route path="/mas/conductores" element={<Conductores />} />
+            <Route path="/mas/ingresos" element={<IngresosMes />} />
             <Route path="/mas/inversion" element={<Inversion />} />
             <Route path="/mas/historial" element={<Historial />} />
             <Route path="/mas/datos" element={<Datos />} />

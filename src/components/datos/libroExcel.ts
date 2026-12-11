@@ -19,6 +19,7 @@ type CeldaEscrita =
 
 export const FORMATO_FECHA = 'dd/mm/yyyy';
 export const FORMATO_FECHA_HORA = 'dd/mm/yyyy hh:mm';
+export const FORMATO_MES = 'mm/yyyy';
 export const FORMATO_IMPORTE = '#,##0.00';
 export const TIPO_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -28,7 +29,8 @@ export const TAMANO_MAXIMO = 10 * 1024 * 1024;
 function celda(valor: ValorExcel, tipo: TipoColumna): CeldaEscrita {
   if (valor === null || valor === '') return null;
   if (valor instanceof Date) {
-    return { value: valor, type: Date, format: tipo === 'fechaHora' ? FORMATO_FECHA_HORA : FORMATO_FECHA };
+    const format = tipo === 'fechaHora' ? FORMATO_FECHA_HORA : tipo === 'mes' ? FORMATO_MES : FORMATO_FECHA;
+    return { value: valor, type: Date, format };
   }
   if (typeof valor === 'number') {
     return tipo === 'importe' ? { value: valor, type: Number, format: FORMATO_IMPORTE } : valor;

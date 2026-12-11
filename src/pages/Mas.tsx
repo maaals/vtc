@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ConfirmDialog,
   IconActualizar,
+  IconCalendario,
   IconChevronDerecha,
   IconConductor,
   IconEmpresa,
@@ -52,12 +53,27 @@ export default function Mas() {
           </Link>
         </li>
         <li>
+          <Link to="/mas/ingresos" className="fila">
+            <span className="fila-icono">
+              <IconCalendario size={20} />
+            </span>
+            <span className="fila-cuerpo">
+              <span className="fila-titulo">Ingresos del mes</span>
+              <span className="fila-sub">Apuntar lo que ha ingresado cada coche</span>
+            </span>
+            <span className="fila-fin">
+              <IconChevronDerecha size={20} />
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link to="/mas/inversion" className="fila">
             <span className="fila-icono">
               <IconEuro size={20} />
             </span>
             <span className="fila-cuerpo">
-              <span className="fila-titulo">Inversión</span>
+              <span className="fila-titulo">Inversión y beneficio</span>
+              <span className="fila-sub">Gastado, ingresado y balance</span>
             </span>
             <span className="fila-fin">
               <IconChevronDerecha size={20} />

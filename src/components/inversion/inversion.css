@@ -1,4 +1,4 @@
-/* ---- Inversión ---- */
+/* ---- Inversión y beneficio ---- */
 .inv-total {
   display: flex;
   flex-direction: column;
@@ -56,6 +56,32 @@
   overflow-wrap: anywhere;
 }
 
+.inv-total-partes small {
+  font-size: 0.75rem;
+  line-height: 1.45;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Balance sobre el fondo oscuro de la tarjeta: verde y rojo claros */
+.inv-total-cifra.inv-mas {
+  color: #8fe3b4;
+}
+
+.inv-total-cifra.inv-menos {
+  color: #ffb3ab;
+}
+
+/* Balances y beneficios sobre fondo claro */
+.inv-mas {
+  color: var(--color-verde);
+}
+
+.inv-menos {
+  color: var(--color-rojo);
+}
+
 .inv-total-nota {
   margin: var(--esp-2) 0 0;
   font-size: 0.8125rem;
@@ -76,6 +102,128 @@
 
 .inv-punto--coches {
   background: #f2b84b;
+}
+
+.inv-punto--gastado {
+  background: #f2b84b;
+}
+
+.inv-punto--ingresado {
+  background: #5fd39a;
+}
+
+/* ---- Beneficio por venta de licencias ---- */
+.inv-resumen {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio);
+  border: 1px solid var(--color-borde);
+  background: var(--color-superficie);
+  font-size: 0.875rem;
+  color: var(--color-texto-2);
+}
+
+.inv-resumen strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-texto);
+}
+
+.inv-resumen strong.inv-mas {
+  color: var(--color-verde);
+}
+
+.inv-resumen strong.inv-menos {
+  color: var(--color-rojo);
+}
+
+.inv-venta {
+  align-items: center;
+  text-decoration: none;
+}
+
+.inv-venta .fila-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inv-venta-cabecera {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--esp-2);
+  min-width: 0;
+}
+
+.inv-venta-ref {
+  font-family: var(--fuente-mono);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.inv-venta-ciudad {
+  font-size: 0.8125rem;
+  color: var(--color-texto-2);
+  overflow-wrap: anywhere;
+}
+
+.inv-venta-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--esp-3);
+  font-size: 0.8125rem;
+  color: var(--color-texto-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-venta-cifras > span {
+  white-space: nowrap;
+}
+
+.inv-venta-beneficio {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Sumas bajo los ingresos por mes ---- */
+.inv-sumas {
+  margin: 0;
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--color-borde);
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  font-size: 0.875rem;
+}
+
+.inv-sumas > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+
+.inv-sumas dt {
+  color: var(--color-texto-2);
+  min-width: 0;
+}
+
+.inv-sumas dd {
+  margin: 0;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.inv-sumas-total dt,
+.inv-sumas-total dd {
+  color: var(--color-texto);
+  font-weight: 700;
 }
 
 .inv-aviso {
@@ -152,12 +300,30 @@
   overflow: hidden;
 }
 
-.inv-barra-licencias {
-  background: #2f7fe0;
+.inv-barras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.inv-barra-coches {
+.inv-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radio-pill);
+}
+
+.inv-barra-gastado {
   background: #e0a030;
+}
+
+.inv-barra-ingresado {
+  background: var(--color-verde);
+}
+
+.inv-linea-cuenta {
+  margin: -4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-texto-2);
 }
 
 .inv-linea-detalle {
@@ -182,15 +348,25 @@
 .inv-linea-detalle dd {
   margin: 0;
   color: var(--color-texto);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.inv-linea-detalle .inv-punto--licencias {
-  background: #2f7fe0;
+.inv-linea-detalle dd.inv-linea-sub {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--color-texto-2);
 }
 
-.inv-linea-detalle .inv-punto--coches {
+.inv-linea-detalle .inv-punto--gastado {
   background: #e0a030;
+}
+
+.inv-linea-detalle .inv-punto--ingresado {
+  background: var(--color-verde);
 }
 
 .inv-pie {

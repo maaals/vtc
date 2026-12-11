@@ -208,6 +208,74 @@
   color: var(--color-texto-2);
 }
 
+/* ---- Venta ---- */
+.lic-tarjeta--vendida .lic-tarjeta-enlace {
+  padding-bottom: var(--esp-3);
+  border-radius: var(--radio);
+}
+
+.lic-importe {
+  color: var(--color-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.lic-beneficio {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-texto);
+}
+
+.lic-beneficio--mas {
+  color: var(--color-verde);
+}
+
+.lic-beneficio--menos {
+  color: var(--color-rojo);
+}
+
+/* Compra / venta / beneficio (hoja de venta y ficha de una vendida) */
+.lic-venta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--esp-3);
+  margin: 0;
+  padding: var(--esp-3);
+  border-radius: var(--radio-s);
+  background: var(--color-superficie-2);
+}
+
+.lic-venta > div {
+  min-width: 0;
+}
+
+.lic-venta dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-texto-2);
+}
+
+.lic-venta dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lic-venta dd .texto-3 {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.lic-venta .lic-venta-ancho {
+  grid-column: 1 / -1;
+}
+
+.lic-venta .lic-beneficio {
+  font-size: 1.125rem;
+  white-space: normal;
+}
+
 /* ---- Selector de coche ---- */
 .lic-selector {
   display: flex;

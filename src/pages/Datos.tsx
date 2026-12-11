@@ -57,7 +57,7 @@ function Tarjeta({ icono, titulo, texto, children }: { icono: ReactNode; titulo:
 
 export default function Datos() {
   const store = useStore();
-  const { empresas, conductores, licencias, coches, historial } = store;
+  const { empresas, conductores, licencias, coches, ingresos, historial } = store;
   const toast = useToast();
 
   const entrada = useRef<HTMLInputElement>(null);
@@ -106,7 +106,7 @@ export default function Datos() {
     setDescargando('exportacion');
     try {
       const nombre = nombreArchivoExportacion();
-      await descargarLibro(hojasExportacion({ empresas, conductores, licencias, coches, historial }), nombre);
+      await descargarLibro(hojasExportacion({ empresas, conductores, licencias, coches, ingresos, historial }), nombre);
       toast.ok(`Excel descargado: ${nombre}`);
     } catch {
       toast.error('No se ha podido crear el Excel. Comprueba la conexión e inténtalo de nuevo.');
@@ -279,9 +279,10 @@ export default function Datos() {
         texto={
           <>
             Un archivo con {contar(coches.length, 'coche', 'coches')}, {contar(licencias.length, 'licencia', 'licencias')},{' '}
-            {contar(conductores.length, 'conductor', 'conductores')}, {contar(empresas.length, 'empresa', 'empresas')} y los
-            últimos {contar(historial.length, 'movimiento', 'movimientos')} del historial. Sirve como copia y se puede volver
-            a importar.
+            {contar(conductores.length, 'conductor', 'conductores')}, {contar(empresas.length, 'empresa', 'empresas')},{' '}
+            {contar(ingresos.length, 'apunte de ingresos', 'apuntes de ingresos')} y los últimos{' '}
+            {contar(historial.length, 'movimiento', 'movimientos')} del historial. Sirve como copia; los coches y las
+            licencias se pueden volver a importar (los ingresos y el historial, no).
           </>
         }
       >

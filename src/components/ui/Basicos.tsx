@@ -6,7 +6,7 @@ import { IconBuscar, IconCerrar, IconPlus } from './icons';
 
 // ------------------------------------------------------------------ Badge
 
-export type Tono = 'verde' | 'ambar' | 'gris' | 'azul' | 'turquesa' | 'rojo';
+export type Tono = 'verde' | 'ambar' | 'gris' | 'azul' | 'turquesa' | 'rojo' | 'malva';
 
 /** Color de cada estado de coche o licencia. */
 export const TONO_ESTADO: Record<string, Tono> = {
@@ -16,6 +16,7 @@ export const TONO_ESTADO: Record<string, Tono> = {
   'Sin asignar': 'gris',
   Pedida: 'azul',
   Concedida: 'turquesa',
+  Vendida: 'malva',
 };
 
 /** Variable CSS del color principal de un tono: var(--color-verde)... */
@@ -24,7 +25,7 @@ export function colorDeTono(tono: Tono): string {
 }
 
 export interface BadgeProps {
-  /** Texto. Si es un estado conocido ('Trabajando', 'Parado', 'Sin asignar', 'Pedida', 'Concedida', 'Con coche') el color sale solo. */
+  /** Texto. Si es un estado conocido ('Trabajando', 'Parado', 'Sin asignar', 'Pedida', 'Concedida', 'Con coche', 'Vendida') el color sale solo. */
   children: ReactNode;
   /** Fuerza el color */
   tono?: Tono;

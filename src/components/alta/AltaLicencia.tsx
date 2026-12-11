@@ -210,7 +210,12 @@ export function AltaLicencia({ onVolver, onHecho }: AltaLicenciaProps) {
           opciones={empresas.map((x) => ({ valor: x.id, etiqueta: x.nombre }))}
           vacio="Sin empresa"
         />
-        <EuroField label="Coste" value={coste} onChange={setCoste} error={intentado ? errores.coste : undefined} />
+        <EuroField
+          label="Coste de adquisición"
+          value={coste}
+          onChange={setCoste}
+          error={intentado ? errores.coste : undefined}
+        />
         <DateField label="Fecha de solicitud" value={fechaSolicitud} onChange={setFechaSolicitud} />
         {estado === 'concedida' ? (
           <DateField

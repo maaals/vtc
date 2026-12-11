@@ -5,6 +5,10 @@
 -- y pulsa "Run". Se puede ejecutar más de una vez sin romper nada.
 -- Después ejecuta una sola vez supabase/seed.sql para cargar los datos.
 --
+-- ACTUALIZAR una base de datos que ya está en uso: lo mismo, pega TODO el
+-- archivo y pulsa "Run". Añade lo nuevo (venta de licencias, ingresos de
+-- los coches) SIN borrar ni cambiar ninguno de los datos que ya hay.
+--
 -- IMPORTANTE (seguridad). La web y la clave "anon" son públicas, así que:
 --   1. ANTES de nada, en Supabase > Authentication > Sign In / Providers,
 --      DESACTIVA "Allow new users to sign up". Así nadie puede registrarse.
@@ -39,14 +43,63 @@ create table if not exists public.licencias (
   referencia          text not null unique,
   ciudad              text not null,
   empresa_id          uuid null references public.empresas(id) on delete set null,
-  estado              text not null default 'pedida' check (estado in ('pedida', 'concedida')),
+  estado              text not null default 'pedida',
+  -- coste de adquisición
   coste               numeric(12,2) null,
   fecha_solicitud     date,
   fecha_concesion     date,
   vencimiento_visado  date,
   notas               text,
-  creado_en           timestamptz default now()
+  creado_en           timestamptz default now(),
+  -- venta: solo tienen valor cuando estado = 'vendida'
+  precio_venta        numeric(12,2) null,
+  fecha_venta         date null
 );
+
+-- Venta de licencias. Si la tabla venía de una versión anterior se añaden las
+-- columnas nuevas (vacías) y se cambia la lista de estados permitidos. No se
+-- toca ninguna fila.
+alter table public.licencias add column if not exists precio_venta numeric(12,2) null;
+alter table public.licencias add column if not exists fecha_venta  date null;
+
+do $$
+declare
+  v_col  smallint;
+  v_def  text;
+  r      record;
+begin
+  select attnum into v_col from pg_attribute
+   where attrelid = 'public.licencias'::regclass and attname = 'estado' and not attisdropped;
+
+  -- la restricción de estados que haya ahora (la que solo mira la columna "estado")
+  select pg_get_constraintdef(oid) into v_def from pg_constraint
+   where conrelid = 'public.licencias'::regclass and contype = 'c'
+     and conname = 'licencias_estado_check' and conkey = array[v_col];
+
+  if v_def is null or v_def not like '%vendida%' then
+    for r in
+      select conname from pg_constraint
+       where conrelid = 'public.licencias'::regclass and contype = 'c' and conkey = array[v_col]
+    loop
+      execute format('alter table public.licencias drop constraint %I', r.conname);
+    end loop;
+    alter table public.licencias
+      add constraint licencias_estado_check check (estado in ('pedida', 'concedida', 'vendida'));
+  end if;
+
+  -- precio y fecha de venta: obligatorios si está vendida, vacíos si no
+  if not exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.licencias'::regclass and conname = 'licencias_venta_check'
+  ) then
+    alter table public.licencias
+      add constraint licencias_venta_check check (
+        (estado = 'vendida' and precio_venta is not null and precio_venta >= 0 and fecha_venta is not null)
+        or (estado <> 'vendida' and precio_venta is null and fecha_venta is null)
+      );
+  end if;
+end;
+$$;
 
 create table if not exists public.coches (
   id                  uuid primary key default gen_random_uuid(),
@@ -100,11 +153,28 @@ create table if not exists public.historial (
   cambios         jsonb
 );
 
+-- Ingresos: lo que ha ingresado cada coche cada mes.
+create table if not exists public.ingresos (
+  id         uuid primary key default gen_random_uuid(),
+  coche_id   uuid null references public.coches(id) on delete set null,
+  -- copia de la matrícula: el apunte se conserva aunque se borre el coche
+  matricula  text not null,
+  -- siempre el día 1 del mes
+  mes        date not null,
+  importe    numeric(12,2) not null,
+  notas      text,
+  creado_en  timestamptz default now(),
+  constraint ingresos_mes_check     check (extract(day from mes) = 1),
+  constraint ingresos_importe_check check (importe >= 0),
+  constraint ingresos_coche_mes_key unique (coche_id, mes)
+);
+
 create index if not exists licencias_ciudad_idx   on public.licencias (ciudad);
 create index if not exists licencias_empresa_idx  on public.licencias (empresa_id);
 create index if not exists coches_empresa_idx     on public.coches (empresa_id);
 create index if not exists historial_fecha_idx    on public.historial (creado_en desc);
 create index if not exists historial_registro_idx on public.historial (tabla, registro_id);
+create index if not exists ingresos_mes_idx       on public.ingresos (mes);
 
 -- ---------------------------------------------------------------------
 -- 2. FUNCIONES AUXILIARES
@@ -180,6 +250,10 @@ as $$
     when 'vencimiento_visado' then 'visado'
     when 'nombre'             then 'nombre'
     when 'telefono'           then 'teléfono'
+    when 'precio_venta'       then 'precio de venta'
+    when 'fecha_venta'        then 'fecha de venta'
+    when 'importe'            then 'importe'
+    when 'mes'                then 'mes'
     else p_campo
   end;
 $$;
@@ -193,6 +267,39 @@ set search_path = public
 as $$
   select coalesce(string_agg(public.vtc_etiqueta_campo(k), ', ' order by k), '')
   from jsonb_object_keys(p_cambios) k;
+$$;
+
+-- Importe en euros como lo escribe la aplicación: 80000 -> "80.000,00 €"
+-- (punto de miles, coma decimal y un espacio de no separación antes del símbolo).
+create or replace function public.vtc_euros(p numeric)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select case
+    when p is null then '—'
+    else
+      (case when p < 0 then '-' else '' end)
+      || regexp_replace(
+           split_part(to_char(abs(round(p, 2)), 'FM999999999999990.00'), '.', 1),
+           '(\d)(?=(\d{3})+$)', '\1.', 'g')
+      || ','
+      || split_part(to_char(abs(round(p, 2)), 'FM999999999999990.00'), '.', 2)
+      || chr(160) || '€'
+  end;
+$$;
+
+-- Mes en español: 2026-11-01 -> "noviembre de 2026"
+create or replace function public.vtc_mes(p date)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select (array['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+                'septiembre', 'octubre', 'noviembre', 'diciembre'])[extract(month from p)::int]
+         || ' de ' || extract(year from p)::int;
 $$;
 
 -- Escribe una fila en el historial con el usuario actual.
@@ -224,6 +331,10 @@ $$;
 -- (2) trabajando = true solo con licencia 'concedida'
 -- (3) si el coche pierde la licencia deja de trabajar
 -- (4) si la licencia vuelve a 'pedida' o se borra, su coche deja de trabajar
+-- (5) venta: solo se vende una licencia 'concedida'; hace falta el precio; al
+--     venderla su coche se queda sin licencia (y por la regla 3 deja de trabajar)
+-- (6) una licencia 'vendida' no se puede asignar a ningún coche
+-- (7) anular la venta = volver a 'concedida' (se borran precio y fecha de venta)
 
 create or replace function public.vtc_coches_reglas()
 returns trigger
@@ -232,6 +343,7 @@ set search_path = public
 as $$
 declare
   v_estado text;
+  v_ref    text;
 begin
   new.matricula := public.vtc_normalizar_matricula(new.matricula);
   if new.matricula = '' then
@@ -246,11 +358,15 @@ begin
     elsif new.trabajando then
       raise exception 'El coche % no tiene licencia: no puede estar trabajando.', new.matricula;
     end if;
-  elsif new.trabajando then
+  elsif new.trabajando or tg_op = 'INSERT' or new.licencia_id is distinct from old.licencia_id then
     -- FOR SHARE: si otro socio está cambiando el estado de esa licencia a la vez,
     -- se espera a que termine y se comprueba con el valor definitivo.
-    select estado into v_estado from public.licencias where id = new.licencia_id for share;
-    if v_estado is distinct from 'concedida' then
+    select estado, referencia into v_estado, v_ref from public.licencias where id = new.licencia_id for share;
+    if v_estado = 'vendida' then
+      -- (6)
+      raise exception 'La licencia % está vendida: no se puede asignar a un coche.', v_ref;
+    end if;
+    if new.trabajando and v_estado is distinct from 'concedida' then
       if tg_op = 'UPDATE' and old.trabajando and old.licencia_id is distinct from new.licencia_id then
         -- ya estaba trabajando y le cambian la licencia por una no concedida: se para
         new.trabajando := false;
@@ -282,6 +398,31 @@ begin
   if new.ciudad = '' then
     raise exception 'La ciudad de la licencia es obligatoria.';
   end if;
+
+  -- venta (reglas 5 y 7)
+  if tg_op = 'UPDATE' and new.estado = 'vendida' and old.estado = 'pedida' then
+    raise exception 'Solo se puede vender una licencia concedida.';
+  end if;
+  if tg_op = 'UPDATE' and old.estado = 'vendida' and new.estado = 'pedida' then
+    raise exception 'Para anular la venta, la licencia tiene que volver a «concedida».';
+  end if;
+  if new.estado = 'vendida' then
+    if new.precio_venta is null then
+      raise exception 'Para vender la licencia hay que indicar el precio de venta.';
+    end if;
+    if new.precio_venta < 0 then
+      raise exception 'El precio de venta no puede ser negativo.';
+    end if;
+    -- sin fecha de venta: la de hoy (hora peninsular)
+    if new.fecha_venta is null then
+      new.fecha_venta := (now() at time zone 'Europe/Madrid')::date;
+    end if;
+  elsif new.estado in ('pedida', 'concedida') then
+    -- una licencia que no está vendida no tiene datos de venta
+    new.precio_venta := null;
+    new.fecha_venta := null;
+  end if;
+
   -- al concederla, si no se indicó fecha de concesión se pone la de hoy
   -- (hoy en hora peninsular: el servidor trabaja en UTC)
   if tg_op = 'UPDATE' and old.estado = 'pedida' and new.estado = 'concedida'
@@ -299,6 +440,7 @@ create trigger vtc_licencias_antes
 
 -- (4) la licencia vuelve a 'pedida' => su coche deja de trabajar.
 -- (El borrado lo cubre el ON DELETE SET NULL + la regla 3.)
+-- (5) la licencia se vende => su coche se queda sin licencia (y la regla 3 lo para).
 create or replace function public.vtc_licencias_reglas()
 returns trigger
 language plpgsql
@@ -309,6 +451,11 @@ begin
     update public.coches
        set trabajando = false
      where licencia_id = new.id and trabajando;
+  end if;
+  if new.estado = 'vendida' and old.estado is distinct from 'vendida' then
+    update public.coches
+       set licencia_id = null
+     where licencia_id = new.id;
   end if;
   return null;
 end;
@@ -441,7 +588,19 @@ begin
   end if;
 
   if v_cambios ? 'estado' then
-    if new.estado = 'concedida' then
+    if new.estado = 'vendida' then
+      perform public.vtc_historial('licencias', new.id, 'vendida',
+        'vendió la licencia ' || new.referencia || ' por ' || public.vtc_euros(new.precio_venta),
+        jsonb_build_object('estado', v_cambios -> 'estado',
+                           'precio_venta', v_cambios -> 'precio_venta',
+                           'fecha_venta', v_cambios -> 'fecha_venta'));
+    elsif old.estado = 'vendida' then
+      perform public.vtc_historial('licencias', new.id, 'venta_anulada',
+        'anuló la venta de la licencia ' || new.referencia,
+        jsonb_build_object('estado', v_cambios -> 'estado',
+                           'precio_venta', v_cambios -> 'precio_venta',
+                           'fecha_venta', v_cambios -> 'fecha_venta'));
+    elsif new.estado = 'concedida' then
       perform public.vtc_historial('licencias', new.id, 'concedida',
         'marcó como concedida la licencia ' || new.referencia,
         jsonb_build_object('estado', v_cambios -> 'estado'));
@@ -456,6 +615,10 @@ begin
   -- la fecha de concesión automática no cuenta como edición aparte
   if v_cambios ? 'estado' and new.estado = 'concedida' and old.fecha_concesion is null then
     v_otros := v_otros - 'fecha_concesion';
+  end if;
+  -- el precio y la fecha de una venta (o de su anulación) ya van en su propia frase
+  if v_cambios ? 'estado' and (new.estado = 'vendida' or old.estado = 'vendida') then
+    v_otros := v_otros - 'precio_venta' - 'fecha_venta';
   end if;
   if v_otros <> '{}'::jsonb then
     perform public.vtc_historial('licencias', new.id, 'editar',
@@ -535,6 +698,112 @@ create trigger vtc_conductores_historial
   for each row execute function public.vtc_conductores_historial();
 
 -- ---------------------------------------------------------------------
+-- 4b. INGRESOS (lo que ingresa cada coche cada mes)
+-- ---------------------------------------------------------------------
+
+-- La matrícula del apunte es siempre la del coche (mientras el coche exista).
+create or replace function public.vtc_ingresos_antes()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_matricula text;
+begin
+  if new.coche_id is not null then
+    select matricula into v_matricula from public.coches where id = new.coche_id;
+    if not found then
+      raise exception 'El coche no existe (puede que otro socio lo haya borrado).';
+    end if;
+    new.matricula := v_matricula;
+  elsif tg_op = 'UPDATE' then
+    -- el coche se ha borrado: el apunte conserva la matrícula que tenía
+    new.matricula := old.matricula;
+  else
+    new.matricula := public.vtc_normalizar_matricula(new.matricula);
+    if new.matricula = '' then
+      raise exception 'Indica el coche de los ingresos.';
+    end if;
+  end if;
+  new.notas := nullif(btrim(coalesce(new.notas, '')), '');
+  return new;
+end;
+$$;
+
+drop trigger if exists vtc_ingresos_antes on public.ingresos;
+create trigger vtc_ingresos_antes
+  before insert or update on public.ingresos
+  for each row execute function public.vtc_ingresos_antes();
+
+-- Si se corrige la matrícula de un coche, sus apuntes de ingresos la siguen.
+create or replace function public.vtc_coches_matricula_ingresos()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.matricula is distinct from old.matricula then
+    update public.ingresos set matricula = new.matricula where coche_id = new.id;
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists vtc_coches_matricula_ingresos on public.coches;
+create trigger vtc_coches_matricula_ingresos
+  after update of matricula on public.coches
+  for each row execute function public.vtc_coches_matricula_ingresos();
+
+create or replace function public.vtc_ingresos_historial()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cambios jsonb;
+begin
+  if public.vtc_sin_historial() then
+    return null;
+  end if;
+
+  if tg_op = 'DELETE' then
+    perform public.vtc_historial('ingresos', old.id, 'borrar',
+      'borró los ingresos del ' || old.matricula || ' de ' || public.vtc_mes(old.mes), to_jsonb(old));
+    return null;
+  end if;
+
+  if tg_op = 'INSERT' then
+    perform public.vtc_historial('ingresos', new.id, 'crear',
+      'apuntó ' || public.vtc_euros(new.importe) || ' de ingresos del ' || new.matricula
+        || ' en ' || public.vtc_mes(new.mes), null);
+    return null;
+  end if;
+
+  -- el coche borrado (coche_id a null) o una matrícula corregida no son cambios del apunte
+  v_cambios := public.vtc_diff(to_jsonb(old), to_jsonb(new)) - 'coche_id' - 'matricula' - 'creado_en';
+  if v_cambios = '{}'::jsonb then
+    return null;
+  end if;
+  if v_cambios ? 'importe' then
+    perform public.vtc_historial('ingresos', new.id, 'editar',
+      'cambió a ' || public.vtc_euros(new.importe) || ' los ingresos del ' || new.matricula
+        || ' de ' || public.vtc_mes(new.mes), v_cambios);
+  else
+    perform public.vtc_historial('ingresos', new.id, 'editar',
+      'editó los ingresos del ' || new.matricula || ' de ' || public.vtc_mes(new.mes)
+        || ' (' || public.vtc_etiquetas(v_cambios) || ')', v_cambios);
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists vtc_ingresos_historial on public.ingresos;
+create trigger vtc_ingresos_historial
+  after insert or update or delete on public.ingresos
+  for each row execute function public.vtc_ingresos_historial();
+
+-- ---------------------------------------------------------------------
 -- 5. PERFILES (uno por usuario de Supabase Auth)
 -- ---------------------------------------------------------------------
 
@@ -599,6 +868,7 @@ $$;
 -- ---------------------------------------------------------------------
 -- asignar_licencia(coche, licencia): si la licencia estaba en otro coche se
 -- le quita primero (ese coche deja de trabajar). Con licencia NULL, la quita.
+-- Una licencia vendida no se puede asignar.
 
 create or replace function public.asignar_licencia(p_coche uuid, p_licencia uuid)
 returns void
@@ -606,6 +876,9 @@ language plpgsql
 security invoker
 set search_path = public
 as $$
+declare
+  v_estado text;
+  v_ref    text;
 begin
   if not exists (select 1 from public.coches where id = p_coche) then
     raise exception 'El coche no existe (puede que otro socio lo haya borrado).';
@@ -619,9 +892,12 @@ begin
 
   -- FOR UPDATE: dos socios asignando la misma licencia a la vez pasan de uno en
   -- uno, y el segundo ya ve (y deshace) la asignación del primero.
-  perform 1 from public.licencias where id = p_licencia for update;
+  select estado, referencia into v_estado, v_ref from public.licencias where id = p_licencia for update;
   if not found then
     raise exception 'La licencia no existe (puede que otro socio la haya borrado).';
+  end if;
+  if v_estado = 'vendida' then
+    raise exception 'La licencia % está vendida: no se puede asignar a un coche.', v_ref;
   end if;
 
   update public.coches set licencia_id = null
@@ -642,6 +918,7 @@ alter table public.licencias   enable row level security;
 alter table public.coches      enable row level security;
 alter table public.perfiles    enable row level security;
 alter table public.historial   enable row level security;
+alter table public.ingresos    enable row level security;
 
 -- Todas exigen ser socio autorizado (vtc_es_socio), no solo haber iniciado sesión.
 
@@ -689,6 +966,17 @@ create policy coches_update on public.coches for update to authenticated
   using ((select public.vtc_es_socio())) with check ((select public.vtc_es_socio()));
 create policy coches_delete on public.coches for delete to authenticated using ((select public.vtc_es_socio()));
 
+-- ingresos
+drop policy if exists ingresos_select on public.ingresos;
+drop policy if exists ingresos_insert on public.ingresos;
+drop policy if exists ingresos_update on public.ingresos;
+drop policy if exists ingresos_delete on public.ingresos;
+create policy ingresos_select on public.ingresos for select to authenticated using ((select public.vtc_es_socio()));
+create policy ingresos_insert on public.ingresos for insert to authenticated with check ((select public.vtc_es_socio()));
+create policy ingresos_update on public.ingresos for update to authenticated
+  using ((select public.vtc_es_socio())) with check ((select public.vtc_es_socio()));
+create policy ingresos_delete on public.ingresos for delete to authenticated using ((select public.vtc_es_socio()));
+
 -- perfiles: los socios se ven entre sí; quien no está autorizado solo ve el suyo
 -- (para saber que no lo está). Cada uno solo cambia su nombre y su "último visto":
 -- la columna "autorizado" no se puede tocar desde la aplicación (ver los GRANT).
@@ -705,14 +993,14 @@ create policy historial_select on public.historial for select to authenticated u
 
 -- Permisos de tabla: nada para anon; lo justo para authenticated
 revoke all on table public.empresas, public.conductores, public.licencias,
-  public.coches, public.perfiles, public.historial from anon;
+  public.coches, public.perfiles, public.historial, public.ingresos from anon;
 revoke all on table public.empresas, public.conductores, public.licencias,
-  public.coches, public.perfiles, public.historial from public;
+  public.coches, public.perfiles, public.historial, public.ingresos from public;
 revoke all on table public.perfiles, public.historial from authenticated;
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on table
-  public.empresas, public.conductores, public.licencias, public.coches to authenticated;
+  public.empresas, public.conductores, public.licencias, public.coches, public.ingresos to authenticated;
 grant select on table public.perfiles to authenticated;
 grant update (nombre, ultimo_visto) on table public.perfiles to authenticated;
 grant select on table public.historial to authenticated;
@@ -724,6 +1012,7 @@ revoke all on function public.vtc_coches_historial()      from public, anon, aut
 revoke all on function public.vtc_licencias_historial()   from public, anon, authenticated;
 revoke all on function public.vtc_empresas_historial()    from public, anon, authenticated;
 revoke all on function public.vtc_conductores_historial() from public, anon, authenticated;
+revoke all on function public.vtc_ingresos_historial()    from public, anon, authenticated;
 
 revoke all on function public.asignar_licencia(uuid, uuid) from public, anon;
 grant execute on function public.asignar_licencia(uuid, uuid) to authenticated;
@@ -740,6 +1029,10 @@ revoke all on function public.vtc_etiquetas(jsonb)           from public, anon;
 revoke all on function public.vtc_coches_reglas()            from public, anon;
 revoke all on function public.vtc_licencias_antes()          from public, anon;
 revoke all on function public.vtc_licencias_reglas()         from public, anon;
+revoke all on function public.vtc_euros(numeric)             from public, anon;
+revoke all on function public.vtc_mes(date)                  from public, anon;
+revoke all on function public.vtc_ingresos_antes()           from public, anon;
+revoke all on function public.vtc_coches_matricula_ingresos() from public, anon;
 grant execute on function public.vtc_normalizar_matricula(text) to authenticated;
 grant execute on function public.vtc_sin_historial()            to authenticated;
 grant execute on function public.vtc_diff(jsonb, jsonb)         to authenticated;
@@ -748,6 +1041,10 @@ grant execute on function public.vtc_etiquetas(jsonb)           to authenticated
 grant execute on function public.vtc_coches_reglas()            to authenticated;
 grant execute on function public.vtc_licencias_antes()          to authenticated;
 grant execute on function public.vtc_licencias_reglas()         to authenticated;
+grant execute on function public.vtc_euros(numeric)             to authenticated;
+grant execute on function public.vtc_mes(date)                  to authenticated;
+grant execute on function public.vtc_ingresos_antes()           to authenticated;
+grant execute on function public.vtc_coches_matricula_ingresos() to authenticated;
 
 -- Avisa a la API de Supabase de que el esquema ha cambiado
 notify pgrst, 'reload schema';

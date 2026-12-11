@@ -35,6 +35,8 @@ export function calcularAlertas(coches: Coche[], licencias: Licencia[], ahora: D
     anadir('Seguro', c.id, c.matricula, null, c.vencimiento_seguro, `/coches/${c.id}`);
   }
   for (const l of licencias) {
+    // el visado de una licencia vendida ya no es cosa nuestra
+    if (l.estado === 'vendida') continue;
     anadir('Visado', l.id, l.referencia, l.ciudad, l.vencimiento_visado, `/licencias/${l.id}`);
   }
   return alertas.sort((a, b) => a.dias - b.dias || a.titulo.localeCompare(b.titulo, 'es'));

@@ -1,15 +1,17 @@
 // Reglas de negocio y estados derivados. Las mismas reglas están en la base de
 // datos (supabase/schema.sql); aquí se usan para pintar la interfaz y avisar antes.
-import type { Coche, CocheInput, Datos, HistorialEntrada, Licencia, LicenciaInput } from './types';
+import type { Coche, CocheInput, Datos, HistorialEntrada, Ingreso, Licencia, LicenciaInput } from './types';
 import { compararTexto, matriculaValida, normalizarMatricula } from './formato';
 
-export type EstadoLicenciaVisible = 'Pedida' | 'Concedida' | 'Con coche' | 'Trabajando';
+export type EstadoLicenciaVisible = 'Pedida' | 'Concedida' | 'Con coche' | 'Trabajando' | 'Vendida';
 export type EstadoCoche = 'Trabajando' | 'Parado' | 'Sin asignar';
 
 /** "Ciudad" de un coche sin licencia. */
 export const SIN_ASIGNAR = 'Sin asignar';
 
-export const ESTADOS_LICENCIA: EstadoLicenciaVisible[] = ['Pedida', 'Concedida', 'Con coche', 'Trabajando'];
+export const ESTADOS_LICENCIA: EstadoLicenciaVisible[] = ['Pedida', 'Concedida', 'Con coche', 'Trabajando', 'Vendida'];
+/** El camino normal de una licencia nuestra (sin 'Vendida', que es otra historia). */
+export const PASOS_LICENCIA: EstadoLicenciaVisible[] = ['Pedida', 'Concedida', 'Con coche', 'Trabajando'];
 export const ESTADOS_COCHE: EstadoCoche[] = ['Trabajando', 'Parado', 'Sin asignar'];
 
 // ---------------------------------------------------------------- relaciones
@@ -38,8 +40,10 @@ export function ciudadDeCoche(coche: Coche, licencias: Licencia[]): string {
  * - 'Concedida'  concedida y sin coche
  * - 'Con coche'  concedida, con coche que no está trabajando
  * - 'Trabajando' concedida, con coche trabajando
+ * - 'Vendida'    ya no es nuestra (nunca tiene coche)
  */
 export function estadoLicencia(licencia: Licencia, coches: Coche[]): EstadoLicenciaVisible {
+  if (licencia.estado === 'vendida') return 'Vendida';
   if (licencia.estado === 'pedida') return 'Pedida';
   const coche = cocheDeLicencia(licencia.id, coches);
   if (!coche) return 'Concedida';
@@ -80,12 +84,48 @@ export function puedeTrabajar(coche: Coche, licencias: Licencia[]): Comprobacion
   return { ok: true };
 }
 
-/** Licencias que no tienen coche (opcionalmente solo las concedidas). */
+/** Licencias que se pueden asignar a un coche: sin coche y sin vender (opcionalmente solo las concedidas). */
 export function licenciasLibres(licencias: Licencia[], coches: Coche[], soloConcedidas = false): Licencia[] {
   const ocupadas = new Set(coches.map((c) => c.licencia_id).filter(Boolean));
   return licencias
-    .filter((l) => !ocupadas.has(l.id) && (!soloConcedidas || l.estado === 'concedida'))
+    .filter((l) => !ocupadas.has(l.id) && !estaVendida(l) && (!soloConcedidas || l.estado === 'concedida'))
     .sort(ordenLicencias);
+}
+
+// --------------------------------------------------------------------- venta
+
+export function estaVendida(licencia: Pick<Licencia, 'estado'>): boolean {
+  return licencia.estado === 'vendida';
+}
+
+/** Las licencias que siguen siendo nuestras (todas menos las vendidas). */
+export function licenciasEnCartera(licencias: Licencia[]): Licencia[] {
+  return licencias.filter((l) => !estaVendida(l));
+}
+
+/** Regla: solo se puede vender una licencia concedida. */
+export function puedeVenderse(licencia: Pick<Licencia, 'estado' | 'referencia'>): Comprobacion {
+  if (licencia.estado === 'concedida') return { ok: true };
+  if (licencia.estado === 'vendida') return { ok: false, motivo: `La licencia ${licencia.referencia} ya está vendida.` };
+  return { ok: false, motivo: 'Solo se puede vender una licencia concedida.' };
+}
+
+/**
+ * Beneficio de una venta: precio de venta − coste de adquisición.
+ * null si falta alguno de los dos (no se puede saber).
+ */
+export function beneficioVenta(precioVenta: number | null | undefined, coste: number | null | undefined): number | null {
+  if (precioVenta === null || precioVenta === undefined || !Number.isFinite(precioVenta)) return null;
+  if (coste === null || coste === undefined || !Number.isFinite(coste)) return null;
+  return Math.round((precioVenta - coste) * 100) / 100;
+}
+
+export const PRECIO_VENTA_OBLIGATORIO = 'Indica el precio de venta.';
+
+/** Error del precio de venta (obligatorio, >= 0) o undefined si vale. */
+export function validarPrecioVenta(valor: number | null | undefined): string | undefined {
+  if (valor === null || valor === undefined) return PRECIO_VENTA_OBLIGATORIO;
+  return validarImporte(valor, 'El precio de venta no puede ser negativo.');
 }
 
 /** Coches sin licencia asignada. */
@@ -128,9 +168,12 @@ export interface Contadores {
   /** Coches 'Sin asignar': sin licencia */
   cochesSinAsignar: number;
   totalCoches: number;
+  /** Licencias que siguen siendo nuestras (pedidas + concedidas; sin las vendidas) */
   totalLicencias: number;
   /** Licencias concedidas sin coche */
   licenciasLibres: number;
+  /** Licencias con estado 'vendida' (no cuentan en ningún otro contador) */
+  licenciasVendidas: number;
 }
 
 export function contadores(datos: Pick<Datos, 'coches' | 'licencias'>): Contadores {
@@ -141,12 +184,13 @@ export function contadores(datos: Pick<Datos, 'coches' | 'licencias'>): Contador
   return {
     trabajando,
     licenciasObtenidas: obtenidas.length,
-    licenciasPedidas: licencias.length - obtenidas.length,
+    licenciasPedidas: licencias.filter((l) => l.estado === 'pedida').length,
     cochesParados: coches.filter((c) => estadoCoche(c) === 'Parado').length,
     cochesSinAsignar: coches.filter((c) => estadoCoche(c) === 'Sin asignar').length,
     totalCoches: coches.length,
-    totalLicencias: licencias.length,
+    totalLicencias: licencias.filter((l) => l.estado !== 'vendida').length,
     licenciasLibres: obtenidas.filter((l) => !ocupadas.has(l.id)).length,
+    licenciasVendidas: licencias.filter((l) => l.estado === 'vendida').length,
   };
 }
 
@@ -159,10 +203,11 @@ export interface ResumenCiudad {
   trabajando: number;
 }
 
-/** Resumen por ciudad (para el mapa y las listas agrupadas). */
+/** Resumen por ciudad (para el mapa y las listas agrupadas). Las licencias vendidas no cuentan. */
 export function resumenPorCiudad(licencias: Licencia[], coches: Coche[]): ResumenCiudad[] {
   const porCiudad = new Map<string, ResumenCiudad>();
   for (const l of licencias) {
+    if (estaVendida(l)) continue;
     let r = porCiudad.get(l.ciudad);
     if (!r) {
       r = { ciudad: l.ciudad, total: 0, pedidas: 0, concedidas: 0, conCoche: 0, trabajando: 0 };
@@ -191,10 +236,13 @@ export const IMPORTE_MAL_ESCRITO = 'Escribe solo el importe, por ejemplo 1250,50
  * Error de un importe opcional (o undefined si vale). NaN = el campo tiene un
  * texto que no es un número (así lo marca EuroField): no se puede guardar.
  */
-export function validarImporte(valor: number | null | undefined): string | undefined {
+export function validarImporte(
+  valor: number | null | undefined,
+  negativo = 'El coste no puede ser negativo.',
+): string | undefined {
   if (valor === null || valor === undefined) return undefined;
   if (!Number.isFinite(valor)) return IMPORTE_MAL_ESCRITO;
-  if (valor < 0) return 'El coste no puede ser negativo.';
+  if (valor < 0) return negativo;
   return undefined;
 }
 
@@ -238,6 +286,10 @@ export function validarLicencia(
   if (errorCoste) errores.coste = errorCoste;
   if (input.fecha_solicitud && input.fecha_concesion && input.fecha_concesion < input.fecha_solicitud) {
     errores.fecha_concesion = 'La concesión no puede ser anterior a la solicitud.';
+  }
+  if (input.estado === 'vendida') {
+    const errorVenta = validarPrecioVenta(input.precio_venta);
+    if (errorVenta) errores.precio_venta = errorVenta;
   }
   return errores;
 }
@@ -291,14 +343,22 @@ export function siguientesReferencias(ciudad: string, cantidad: number, licencia
 /**
  * Entradas del historial que afectan a un registro. Para una licencia incluye
  * también las asignaciones a coches (están guardadas en la fila del coche).
+ * Para un coche, si se pasan los ingresos, incluye también sus apuntes de ingresos.
  */
 export function historialDe(
   historial: HistorialEntrada[],
   tabla: 'coches' | 'licencias' | 'empresas' | 'conductores',
   id: string,
+  ingresos: Ingreso[] = [],
 ): HistorialEntrada[] {
+  const apuntes = tabla === 'coches' ? new Set(ingresos.filter((i) => i.coche_id === id).map((i) => i.id)) : null;
   return historial.filter((h) => {
     if (h.tabla === tabla && h.registro_id === id) return true;
+    if (apuntes && h.tabla === 'ingresos') {
+      if (h.registro_id && apuntes.has(h.registro_id)) return true;
+      // apunte ya borrado: la fila borrada guarda de qué coche era
+      return h.accion === 'borrar' && h.cambios?.['coche_id'] === id;
+    }
     if (tabla === 'licencias' && h.tabla === 'coches' && h.cambios) {
       const c = h.cambios['licencia_id'] as { antes?: unknown; despues?: unknown } | undefined;
       return !!c && typeof c === 'object' && (c.antes === id || c.despues === id);

@@ -23,6 +23,7 @@ import type {
   EmpresaInput,
   EstadoLicencia,
   HistorialEntrada,
+  Ingreso,
   Licencia,
   LicenciaInput,
   TipoCoste,
@@ -41,7 +42,8 @@ export interface HojaCruda {
   filas: Celda[][];
 }
 
-export type TipoColumna = 'texto' | 'importe' | 'fecha' | 'fechaHora';
+/** 'mes' = una fecha que se enseña solo como mes y año (hoja Ingresos). */
+export type TipoColumna = 'texto' | 'importe' | 'fecha' | 'fechaHora' | 'mes';
 
 /** Valor de una celda que se va a escribir. Las fechas son Date en UTC. */
 export type ValorExcel = string | number | Date | null;
@@ -86,6 +88,8 @@ export type ClaveLicencia =
   | 'fecha_solicitud'
   | 'fecha_concesion'
   | 'vencimiento_visado'
+  | 'precio_venta'
+  | 'fecha_venta'
   | 'notas';
 
 export interface ColumnaDef<K extends string> {
@@ -260,12 +264,13 @@ export const COLUMNAS_LICENCIAS: ColumnaDef<ClaveLicencia>[] = [
   },
   {
     clave: 'estado',
-    titulo: 'Estado (pedida/concedida)',
+    titulo: 'Estado (pedida/concedida/vendida)',
     nombre: 'Estado',
     tipo: 'texto',
-    ancho: 24,
+    ancho: 30,
     alias: ['situacion'],
-    ayuda: 'Escribe "pedida" o "concedida". Si se deja vacío: "concedida" cuando hay fecha de concesión y "pedida" cuando no.',
+    ayuda:
+      'Escribe "pedida", "concedida" o "vendida". Si se deja vacío: "vendida" cuando hay precio o fecha de venta; si no, "concedida" cuando hay fecha de concesión y "pedida" cuando no.',
   },
   {
     clave: 'coste',
@@ -273,8 +278,8 @@ export const COLUMNAS_LICENCIAS: ColumnaDef<ClaveLicencia>[] = [
     nombre: 'Coste',
     tipo: 'importe',
     ancho: 12,
-    alias: ['importe', 'precio', 'coste euros'],
-    ayuda: 'Importe en euros, solo el número (1500 o 1250,50). Puede quedar vacío.',
+    alias: ['importe', 'precio', 'coste euros', 'coste de adquisicion', 'coste adquisicion', 'precio de compra'],
+    ayuda: 'Coste de adquisición de la licencia, en euros, solo el número (1500 o 1250,50). Puede quedar vacío.',
   },
   {
     clave: 'fecha_solicitud',
@@ -302,6 +307,25 @@ export const COLUMNAS_LICENCIAS: ColumnaDef<ClaveLicencia>[] = [
     ancho: 21,
     alias: ['vencimiento visado', 'visado', 'fecha visado'],
     ayuda: AYUDA_FECHA,
+  },
+  {
+    clave: 'precio_venta',
+    titulo: 'Precio de venta',
+    nombre: 'Precio de venta',
+    tipo: 'importe',
+    ancho: 16,
+    alias: ['precio venta', 'venta', 'importe de venta', 'importe venta'],
+    ayuda:
+      'Solo para licencias vendidas (es obligatorio en ellas): por cuánto se vendió, en euros, solo el número. En las demás se deja vacío.',
+  },
+  {
+    clave: 'fecha_venta',
+    titulo: 'Fecha de venta',
+    nombre: 'Fecha de venta',
+    tipo: 'fecha',
+    ancho: 15,
+    alias: ['fecha venta'],
+    ayuda: `Solo para licencias vendidas. Si se deja vacía se pone la fecha del día en que se importa. ${AYUDA_FECHA}`,
   },
   {
     clave: 'notas',
@@ -559,13 +583,15 @@ const ESTADOS: Record<string, EstadoLicencia> = {
   concedida: 'concedida',
   concedido: 'concedida',
   obtenida: 'concedida',
+  vendida: 'vendida',
+  vendido: 'vendida',
 };
 
-/** "Pedida" / "CONCEDIDA" -> estado. Vacío -> null (se decide después). */
+/** "Pedida" / "CONCEDIDA" / "vendida" -> estado. Vacío -> null (se decide después). */
 export function leerEstado(celda: Celda): Lectura<EstadoLicencia | null> {
   if (celdaVacia(celda)) return bien(null);
   const estado = typeof celda === 'string' ? ESTADOS[sinTildes(celda).trim()] : undefined;
-  return estado ? bien(estado) : mal(`estado desconocido ${cita(celda)} (usa pedida o concedida)`);
+  return estado ? bien(estado) : mal(`estado desconocido ${cita(celda)} (usa pedida, concedida o vendida)`);
 }
 
 const TIPOS_COSTE: Record<string, TipoCoste> = {
@@ -618,6 +644,8 @@ export const EJEMPLO_LICENCIA: Record<ClaveLicencia, ValorExcel> = {
   fecha_solicitud: fechaADate('2025-03-10'),
   fecha_concesion: fechaADate('2025-09-22'),
   vencimiento_visado: fechaADate('2027-09-22'),
+  precio_venta: null,
+  fecha_venta: null,
   notas: NOTA_EJEMPLO,
 };
 
@@ -634,6 +662,8 @@ const NOTAS_INSTRUCCIONES = [
   '5. La fila de ejemplo de cada hoja se ignora si la dejas tal cual. Puedes borrarla o escribir encima.',
   '6. Al importar solo se AÑADEN coches y licencias nuevos. Nunca se cambia ni se borra lo que ya hay en la aplicación: las matrículas y referencias que ya existan se omiten.',
   '7. Antes de añadir nada, la aplicación enseña un resumen con lo que se va a importar y las filas con errores.',
+  '8. Licencias vendidas: estado "vendida" y su precio de venta. Una licencia vendida no puede tener coche: si un coche de la hoja "Coches" la lleva, el coche se importa sin licencia.',
+  '9. Los ingresos mensuales de los coches no se importan desde Excel: se apuntan en la aplicación (Más > Ingresos del mes).',
 ];
 
 /** Las tres hojas de la plantilla: Coches, Licencias (con una fila de ejemplo) e Instrucciones. */
@@ -710,7 +740,7 @@ export interface LibroLeido {
 
 const NOMBRES_HOJA_COCHES = ['coches', 'coche', 'vehiculos'];
 const NOMBRES_HOJA_LICENCIAS = ['licencias', 'licencia'];
-const NOMBRES_OTRAS_HOJAS = ['instrucciones', 'conductores', 'empresas', 'historial'];
+const NOMBRES_OTRAS_HOJAS = ['instrucciones', 'conductores', 'empresas', 'historial', 'ingresos'];
 
 function hojaNoEncontrada<K extends string>(): HojaLeida<K> {
   return { encontrada: false, nombre: null, filas: [], problema: null, columnasIgnoradas: [], filasEjemplo: 0 };
@@ -719,7 +749,7 @@ function hojaNoEncontrada<K extends string>(): HojaLeida<K> {
 /** Valor de una celda reducido a algo comparable según el tipo de la columna. */
 function canonico(celda: Celda, tipo: TipoColumna): string {
   if (celdaVacia(celda)) return '';
-  if (tipo === 'fecha' || tipo === 'fechaHora') {
+  if (tipo === 'fecha' || tipo === 'fechaHora' || tipo === 'mes') {
     const f = leerFecha(celda);
     return f.ok ? f.valor ?? '' : `?${leerTexto(celda) ?? ''}`;
   }
@@ -997,15 +1027,38 @@ export function planificarImportacion(libro: LibroLeido, datos: DatosActuales): 
     const ciudadEscrita = leerNombre(celdas.ciudad);
     const estadoLeido = valor(leerEstado(celdas.estado), 'Estado', errores);
     const fechaConcesion = valor(leerFecha(celdas.fecha_concesion), 'Fecha de concesión', errores);
+    // venta: solo cuenta en las licencias vendidas
+    const hayDatosDeVenta = !celdaVacia(celdas.precio_venta) || !celdaVacia(celdas.fecha_venta);
+    const estado: EstadoLicencia = estadoLeido ?? (hayDatosDeVenta ? 'vendida' : fechaConcesion ? 'concedida' : 'pedida');
+    const vendida = estado === 'vendida';
+    const avisosFila: string[] = [];
+    let precioVenta: number | null = null;
+    let fechaVenta: string | null = null;
+    if (vendida) {
+      precioVenta = valor(leerImporte(celdas.precio_venta), 'Precio de venta', errores);
+      fechaVenta = valor(leerFecha(celdas.fecha_venta), 'Fecha de venta', errores);
+      if (celdaVacia(celdas.precio_venta)) {
+        errores.push('Precio de venta: una licencia vendida necesita su precio de venta.');
+      }
+      if (celdaVacia(celdas.fecha_venta)) {
+        avisosFila.push(`La licencia ${referencia} está vendida pero no tiene fecha de venta: se pone la de hoy.`);
+      }
+    } else if (hayDatosDeVenta) {
+      avisosFila.push(
+        `La licencia ${referencia} tiene precio o fecha de venta pero su estado es «${estado}»: esos datos de venta se ignoran.`,
+      );
+    }
     const datosLicencia: DatosLicencia = {
       referencia,
       ciudad: ciudadEscrita ?? '',
-      estado: estadoLeido ?? (fechaConcesion ? 'concedida' : 'pedida'),
+      estado,
       coste: valor(leerImporte(celdas.coste), 'Coste', errores),
       fecha_solicitud: valor(leerFecha(celdas.fecha_solicitud), 'Fecha de solicitud', errores),
       fecha_concesion: fechaConcesion,
       vencimiento_visado: valor(leerFecha(celdas.vencimiento_visado), 'Vencimiento del visado', errores),
       notas: leerTexto(celdas.notas),
+      precio_venta: precioVenta,
+      fecha_venta: fechaVenta,
     };
     const reglas = validarLicencia(datosLicencia, []);
     if (reglas.referencia) errores.unshift('Falta la referencia.');
@@ -1024,6 +1077,7 @@ export function planificarImportacion(libro: LibroLeido, datos: DatosActuales): 
     else ciudades.set(claveCiudad, datosLicencia.ciudad);
 
     const nueva: LicenciaAImportar = { fila, datos: datosLicencia, empresa: usarEmpresa(empresaDe(leerNombre(celdas.empresa))) };
+    for (const a of avisosFila) plan.avisos.push(incidencia(a));
     plan.licencias.push(nueva);
     referenciasVistas.set(referencia, fila);
     licenciasNuevas.set(referencia, nueva);
@@ -1112,6 +1166,9 @@ export function planificarImportacion(libro: LibroLeido, datos: DatosActuales): 
               : `No se encuentra la licencia ${referencia}: ${sinLicencia}`,
           ),
         );
+      } else if ((existente ?? nueva?.datos)?.estado === 'vendida') {
+        // una licencia vendida no puede tener coche
+        plan.avisos.push(incidencia(`La licencia ${referencia} está vendida: ${sinLicencia}`));
       } else if (ocupadaPor) {
         plan.avisos.push(incidencia(`La licencia ${referencia} ya está asignada al coche ${ocupadaPor}: ${sinLicencia}`));
       } else if (enArchivo) {
@@ -1500,16 +1557,20 @@ export function nombreArchivoExportacion(hoy: string = hoyISO()): string {
 }
 
 export interface DatosExportacion extends DatosActuales {
+  ingresos: Ingreso[];
   historial: HistorialEntrada[];
 }
 
+export const HOJA_INGRESOS = 'Ingresos';
+
 /**
- * Las cinco hojas de la exportación. Coches y Licencias llevan exactamente las
+ * Las seis hojas de la exportación. Coches y Licencias llevan exactamente las
  * columnas de la plantilla (para poder volver a importar el archivo) y, al
- * final, unas columnas calculadas.
+ * final, unas columnas calculadas. La hoja Ingresos es solo de consulta: al
+ * importar se ignora.
  */
 export function hojasExportacion(datos: DatosExportacion): HojaExcel[] {
-  const { empresas, conductores, licencias, coches, historial } = datos;
+  const { empresas, conductores, licencias, coches, ingresos, historial } = datos;
   const nombreEmpresa = new Map(empresas.map((e) => [e.id, e.nombre]));
   const nombreConductor = new Map(conductores.map((c) => [c.id, c.nombre]));
   const licenciaPorId = new Map(licencias.map((l) => [l.id, l]));
@@ -1543,6 +1604,8 @@ export function hojasExportacion(datos: DatosExportacion): HojaExcel[] {
       fecha_solicitud: fechaADate(l.fecha_solicitud),
       fecha_concesion: fechaADate(l.fecha_concesion),
       vencimiento_visado: fechaADate(l.vencimiento_visado),
+      precio_venta: l.estado === 'vendida' ? l.precio_venta : null,
+      fecha_venta: l.estado === 'vendida' ? fechaADate(l.fecha_venta) : null,
       notas: l.notas,
     };
     return [
@@ -1551,6 +1614,11 @@ export function hojasExportacion(datos: DatosExportacion): HojaExcel[] {
       cocheDeLicencia(l.id, coches)?.matricula ?? null,
     ];
   });
+
+  // un apunte por fila: del mes más reciente al más antiguo y, dentro del mes, por matrícula
+  const filasIngresos = [...ingresos]
+    .sort((a, b) => b.mes.localeCompare(a.mes) || compararTexto(a.matricula, b.matricula))
+    .map((i): ValorExcel[] => [i.matricula, fechaADate(i.mes), i.importe, i.notas]);
 
   const cochePorConductor = new Map(coches.filter((c) => c.conductor_id).map((c) => [c.conductor_id as string, c.matricula]));
   const filasConductores = [...conductores]
@@ -1574,6 +1642,16 @@ export function hojasExportacion(datos: DatosExportacion): HojaExcel[] {
   return [
     { nombre: HOJA_COCHES, columnas: [...columnasDe(COLUMNAS_COCHES), ...CALCULADAS_COCHES], filas: filasCoches },
     { nombre: HOJA_LICENCIAS, columnas: [...columnasDe(COLUMNAS_LICENCIAS), ...CALCULADAS_LICENCIAS], filas: filasLicencias },
+    {
+      nombre: HOJA_INGRESOS,
+      columnas: [
+        { titulo: 'Matrícula', ancho: 14, tipo: 'texto' },
+        { titulo: 'Mes', ancho: 10, tipo: 'mes' },
+        { titulo: 'Importe', ancho: 14, tipo: 'importe' },
+        { titulo: 'Notas', ancho: 40, tipo: 'texto' },
+      ],
+      filas: filasIngresos,
+    },
     {
       nombre: 'Conductores',
       columnas: [

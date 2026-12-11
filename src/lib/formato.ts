@@ -20,6 +20,15 @@ export function formatEuros(valor: number | null | undefined): string {
   return `${agrupar(valor, 2, 2)}${NBSP}€`;
 }
 
+/**
+ * Importe con signo, para beneficios y balances: 20000 -> "+20.000,00 €",
+ * -500 -> "-500,00 €", 0 -> "0,00 €". null -> "—".
+ */
+export function formatEurosConSigno(valor: number | null | undefined): string {
+  const texto = formatEuros(valor);
+  return valor !== null && valor !== undefined && valor > 0 ? `+${texto}` : texto;
+}
+
 /** 1234.5 -> "1.234,5". null -> "—". */
 export function formatNumero(valor: number | null | undefined): string {
   if (valor === null || valor === undefined || !Number.isFinite(valor)) return VACIO;
